@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-11-28.24">
+<meta name="mdbv-build" content="2026-11-30.25">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -869,6 +869,8 @@
     .w-hero-photos { gap: 10px; } .w-ph { border-radius: 14px; }
     .w-facts { gap: 12px 22px; }
   }
+@media (max-width:640px){.fee-tbl th,.fee-tbl td{padding:9px 7px!important;font-size:13px!important}.fee-tbl th{white-space:normal}.fee-tbl td{white-space:nowrap}}
+.fee-vils{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.fee-vil{display:flex;justify-content:space-between;gap:10px;background:var(--cream,#fff);border:1px solid var(--line,#e5e0d5);padding:10px 14px;font-size:15px}.fee-vil b{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1798,20 +1800,32 @@ function renderAdmissions() {
     </section>
 
     <!-- Fee Structure -->
-    <section class="bg-cream-deep border-y border-line">
+    <section class="bg-cream-deep border-y border-line" id="fees">
       <div class="max-w-7xl mx-auto px-6 py-20">
         <div class="text-xs uppercase tracking-[0.25em] text-burgundy font-semibold mb-3">Fee Structure</div>
-        <h2 class="font-display text-5xl text-ink mb-12">Fees for 2027-28, class by class</h2>
-        <div class="bg-cream border border-line overflow-hidden">
-          <table class="md-table">
-            <thead><tr><th>Class</th><th>Monthly tuition</th><th>Admission fee (once)</th><th>Annual fee</th><th>Books</th><th>Total for the year</th></tr></thead>
-            <tbody><tr><td>Pre-Nursery</td><td>₹ 900</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 1,400</td><td><b>₹ 20,200</b></td></tr><tr><td>Nursery</td><td>₹ 1,100</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 1,950</td><td><b>₹ 23,150</b></td></tr><tr><td>LKG</td><td>₹ 1,100</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 2,200</td><td><b>₹ 23,400</b></td></tr><tr><td>UKG</td><td>₹ 1,100</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 2,250</td><td><b>₹ 23,450</b></td></tr><tr><td>Class 1</td><td>₹ 1,300</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 2,300</td><td><b>₹ 25,900</b></td></tr><tr><td>Class 2</td><td>₹ 1,300</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 2,550</td><td><b>₹ 26,150</b></td></tr><tr><td>Class 3</td><td>₹ 1,300</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 3,450</td><td><b>₹ 27,050</b></td></tr><tr><td>Class 4</td><td>₹ 1,650</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 3,700</td><td><b>₹ 31,500</b></td></tr><tr><td>Class 5</td><td>₹ 1,650</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 4,000</td><td><b>₹ 31,800</b></td></tr><tr><td>Class 6</td><td>₹ 2,000</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 4,400</td><td><b>₹ 36,400</b></td></tr><tr><td>Class 7</td><td>₹ 2,000</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 4,800</td><td><b>₹ 36,800</b></td></tr><tr><td>Class 8</td><td>₹ 2,000</td><td>₹ 1,500</td><td>₹ 6,500</td><td>about ₹ 4,950</td><td><b>₹ 36,950</b></td></tr><tr><td>Classes 9 and 10</td><td>₹ 2,400</td><td>₹ 1,500</td><td>₹ 8,500</td><td>Bought by parents</td><td><b>₹ 38,800</b></td></tr><tr><td>Classes 11 and 12</td><td>₹ 2,900</td><td>₹ 1,500</td><td>₹ 8,500</td><td>Bought by parents</td><td><b>₹ 44,800</b></td></tr></tbody>
-          </table>
-          <p style="margin:12px 0 0;font-size:15px;color:var(--ink-soft)">Fees for the 2027-28 session. The office confirms the final amount when you apply. The admission fee is paid only once, when a girl joins.</p>
+        <h2 class="font-display text-5xl text-ink mb-4">Fees for 2027-28, class by class</h2>
+        <p class="text-ink-soft" style="font-size:16px;max-width:760px;margin-bottom:24px">Fees are paid quarterly (every 3 months) or half-yearly (every 6 months). The admission fee and examination fee are added to the payment, and the CBSE fee for Classes 9 to 12. The school bus fee depends on your village.</p>
+        <div class="flex flex-wrap gap-3" style="margin-bottom:28px">
+          <a href="assets/docs/fee-structure-2027-28.pdf" target="_blank" rel="noopener" class="btn-primary"><i class="fas fa-file-pdf"></i> Fee structure 2027-28 (PDF)</a>
+          <a href="assets/docs/fee-payment-schedule-2027-28.pdf" target="_blank" rel="noopener" class="btn-primary" style="background:#fff;color:#1e2e64;border:1.5px solid #1e2e64"><i class="fas fa-calendar-check"></i> Class-wise payment schedule (PDF)</a>
         </div>
-        <div class="mt-6 text-sm text-ink-soft space-y-1">
+        <div class="grid md:grid-cols-3 gap-4" style="margin-bottom:28px">
+          <div class="bg-cream border border-line p-5"><div class="text-sm text-ink-soft">Admission fee</div><div class="font-display text-3xl text-ink">₹ 2,500</div></div>
+          <div class="bg-cream border border-line p-5"><div class="text-sm text-ink-soft">Examination fee</div><div class="font-display text-3xl text-ink">₹ 2,500</div></div>
+          <div class="bg-cream border border-line p-5"><div class="text-sm text-ink-soft">CBSE fee</div><div class="font-display text-3xl text-ink">₹ 5,000 <span class="text-base text-ink-soft">Classes 9–10</span></div><div class="font-display text-3xl text-ink">₹ 6,000 <span class="text-base text-ink-soft">Classes 11–12</span></div></div>
+        </div>
+        <div class="bg-cream border border-line overflow-x-auto">
+          <table class="md-table no-cards fee-tbl">
+            <thead><tr><th>Class</th><th>Monthly fee</th><th>Tuition, 3 months</th><th>Tuition, 6 months</th><th>CBSE fee</th></tr></thead>
+            <tbody><tr><td>Pre-Nursery</td><td><b>₹ 1,000</b></td><td>₹ 3,000</td><td>₹ 6,000</td><td>—</td></tr><tr><td>Nursery</td><td><b>₹ 1,100</b></td><td>₹ 3,300</td><td>₹ 6,600</td><td>—</td></tr><tr><td>LKG</td><td><b>₹ 1,150</b></td><td>₹ 3,450</td><td>₹ 6,900</td><td>—</td></tr><tr><td>UKG</td><td><b>₹ 1,200</b></td><td>₹ 3,600</td><td>₹ 7,200</td><td>—</td></tr><tr><td>Class 1</td><td><b>₹ 1,250</b></td><td>₹ 3,750</td><td>₹ 7,500</td><td>—</td></tr><tr><td>Class 2</td><td><b>₹ 1,300</b></td><td>₹ 3,900</td><td>₹ 7,800</td><td>—</td></tr><tr><td>Class 3</td><td><b>₹ 1,350</b></td><td>₹ 4,050</td><td>₹ 8,100</td><td>—</td></tr><tr><td>Class 4</td><td><b>₹ 1,600</b></td><td>₹ 4,800</td><td>₹ 9,600</td><td>—</td></tr><tr><td>Class 5</td><td><b>₹ 1,600</b></td><td>₹ 4,800</td><td>₹ 9,600</td><td>—</td></tr><tr><td>Class 6</td><td><b>₹ 1,900</b></td><td>₹ 5,700</td><td>₹ 11,400</td><td>—</td></tr><tr><td>Class 7</td><td><b>₹ 1,900</b></td><td>₹ 5,700</td><td>₹ 11,400</td><td>—</td></tr><tr><td>Class 8</td><td><b>₹ 1,900</b></td><td>₹ 5,700</td><td>₹ 11,400</td><td>—</td></tr><tr><td>Class 9</td><td><b>₹ 2,300</b></td><td>₹ 6,900</td><td>₹ 13,800</td><td>₹ 5,000</td></tr><tr><td>Class 10</td><td><b>₹ 2,500</b></td><td>₹ 7,500</td><td>₹ 15,000</td><td>₹ 5,000</td></tr><tr><td>Class 11</td><td><b>₹ 3,000</b></td><td>₹ 9,000</td><td>₹ 18,000</td><td>₹ 6,000</td></tr><tr><td>Class 12</td><td><b>₹ 3,200</b></td><td>₹ 9,600</td><td>₹ 19,200</td><td>₹ 6,000</td></tr></tbody>
+          </table>
+        </div>
+        <p style="margin:12px 0 0;font-size:15px;color:var(--ink-soft)">Quarterly and half-yearly are two ways to pay; choose one. The payment schedule PDF shows the full amount for each class. The office confirms the final amount when you apply.</p>
+        <h3 class="font-display text-3xl text-ink" style="margin:56px 0 8px">School bus, by village</h3>
+        <p class="text-ink-soft" style="font-size:16px;margin-bottom:20px">Monthly fee, added to the school fee for children who use the bus.</p>
+        <ul class="fee-vils"><li class="fee-vil"><span>Banganga</span><b>₹ 900</b></li><li class="fee-vil"><span>Barnawa</span><b>₹ 700</b></li><li class="fee-vil"><span>Begmabad</span><b>₹ 800</b></li><li class="fee-vil"><span>Bijwara</span><b>₹ 700</b></li><li class="fee-vil"><span>Binauli</span><b>₹ 600</b></li><li class="fee-vil"><span>Chichita</span><b>₹ 1,000</b></li><li class="fee-vil"><span>Dadri</span><b>₹ 550</b></li><li class="fee-vil"><span>Darkavda</span><b>₹ 600</b></li><li class="fee-vil"><span>Galehta</span><b>₹ 700</b></li><li class="fee-vil"><span>Garhi Dulla</span><b>₹ 600</b></li><li class="fee-vil"><span>Harra</span><b>₹ 900</b></li><li class="fee-vil"><span>Jiwana</span><b>₹ 550</b></li><li class="fee-vil"><span>Johri</span><b>₹ 600</b></li><li class="fee-vil"><span>Khabrana</span><b>₹ 900</b></li><li class="fee-vil"><span>Khiwai</span><b>₹ 900</b></li><li class="fee-vil"><span>Makhar</span><b>₹ 650</b></li><li class="fee-vil"><span>Mangrale</span><b>₹ 800</b></li><li class="fee-vil"><span>Mukhimpura</span><b>₹ 600</b></li><li class="fee-vil"><span>Pichokhra</span><b>₹ 600</b></li><li class="fee-vil"><span>Ranchhar</span><b>₹ 700</b></li><li class="fee-vil"><span>Shekhpura</span><b>₹ 600</b></li><li class="fee-vil"><span>Sirsali</span><b>₹ 700</b></li><li class="fee-vil"><span>Sirsali Garh</span><b>₹ 700</b></li></ul>
+        <div class="text-sm text-ink-soft space-y-1" style="margin-top:32px">
           <div><i class="fas fa-check-circle text-forest mr-2"></i> No capitation fee. No donation required.</div>
-          <div><i class="fas fa-check-circle text-forest mr-2"></i> School bus (optional): the fee depends on your village. Ask the office.</div>
           <div><i class="fas fa-check-circle text-forest mr-2"></i> Fee concessions available for meritorious students and siblings.</div>
           <div><i class="fas fa-check-circle text-forest mr-2"></i> Scholarships for SC/ST/BPL/CWSN students as per government norms.</div>
         </div>
@@ -7900,7 +7914,11 @@ function _isOldFeeTxn(t){
 // Add a form: put its PDF in assets/docs/ and add a line here.
 const SCHOOL_FORMS = [
  { id: 'photo-consent', hi: 'फ़ोटो एवं वीडियो सहमति पत्र', en: 'Photo and video consent (parents)', file: 'assets/docs/photo-consent-form.pdf',
-   note: 'One for each student. When it comes back signed, record the answers in the student\'s profile: Students → View → Photo consent.' }
+   note: 'One for each student. When it comes back signed, record the answers in the student\'s profile: Students → View → Photo consent.' },
+ { id: 'fees-2027', hi: 'शुल्क संरचना 2027-28', en: 'Fee structure 2027-28 (with bus fee by village)', file: 'assets/docs/fee-structure-2027-28.pdf',
+   note: 'Monthly fee for each class, admission, exam and CBSE fees, and the bus fee for each village. Also on the website under Admissions.' },
+ { id: 'fees-2027-sched', hi: 'कक्षावार शुल्क भुगतान तालिका 2027-28', en: 'Class-wise fee payment schedule 2027-28', file: 'assets/docs/fee-payment-schedule-2027-28.pdf',
+   note: 'Quarterly and half-yearly amounts for every class, with a blank for the bus fee. Print one for a parent at admission.' }
 ];
 function renderFormsTab(){
  const st = getActiveStudents(), got = st.filter(s => s.photoConsent && (s.photoConsent.date || PHOTO_USES.some(([k]) => s.photoConsent[k]))).length;
