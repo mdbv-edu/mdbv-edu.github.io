@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-11-30.25">
+<meta name="mdbv-build" content="2026-11-30.26">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -8775,14 +8775,14 @@ function attachFeeStructureEvents(){
   heads.forEach((h, i) => { const el = document.getElementById(`fsHead_${i}`); if (el) el.value = ''; });
   const trEl = document.getElementById('fsTransport'); if (trEl) trEl.value = '';
   const idEl = document.getElementById('fsPlanId'); if (idEl) idEl.value = '';
-  const sessEl = document.getElementById('fsSession'); if (sessEl) sessEl.value = currentSession();
+  const sessEl = document.getElementById('fsSession'); if (sessEl) sessEl.value = _fsSess();
   document.getElementById('fsTotalPreview').textContent = '';
 
   if (cls) {
    document.getElementById('feeStructModalTitle').innerText = `Fee Plan — Class ${cls}`;
    document.getElementById('fsClass').value = cls;
    // Load existing plan if any
-   const plan = getFeeStructureForClass(cls);
+   const plan = getFeeStructures().find(p => p.class === cls && p.session === _fsSess());
    if (plan) {
     const idE = document.getElementById('fsPlanId'); if (idE) idE.value = plan.id;
     if (sessEl) sessEl.value = plan.session || currentSession();
@@ -8801,6 +8801,7 @@ function attachFeeStructureEvents(){
  };
 
  document.getElementById('feeStructAddBtn')?.addEventListener('click', () => openPlanModal(null));
+ document.getElementById('feeStructSessSel')?.addEventListener('change', e => { _feeStructSession = e.target.value; refresh(); });
  document.querySelectorAll('.editFeeStructBtn').forEach(b => b.addEventListener('click', () => openPlanModal(b.dataset.class)));
  document.querySelectorAll('.addFeeStructBtn').forEach(b => b.addEventListener('click', () => openPlanModal(b.dataset.class)));
 
@@ -8827,7 +8828,7 @@ function attachFeeStructureEvents(){
   // Automatically fill each student's Annual (class reference) fee for this class.
   // Composite Fee is left untouched — the office sets it per student after talking to parents.
   const total = items.reduce((s,x)=>s+(parseInt(x.amount)||0),0) + (parseInt(transport)||0);
-  if (total > 0) {
+  if (total > 0 && session === currentSession()) {
    const studs = getStudents();
    let synced = 0;
    studs.forEach(s => { if (s.class === cls && s.annualFees !== total) { s.annualFees = total; synced++; } });
@@ -13217,6 +13218,24 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 // UDISE details, salary history) are done and saved in the cloud, so their data is no longer kept here:
 // this file is public, and must never carry names, amounts or student details.
 // Salary payments are kept per phone, so the per-phone part (record numbers only) stays.
+// Standard fees for 2027-28 (Fee_Structure_2027-28_Final): monthly tuition × 12, admission ₹2,500, exam ₹2,500,
+// CBSE ₹5,000 (9-10) / ₹6,000 (11-12). Bus fee is by village, so it stays on each student. Added once, only if
+// no 2027-28 plan exists yet; fixed record numbers so two devices adding them at once make one set.
+const FEES_2027 = { session: '2027-28', monthly: { 'Pre Nursery': 1000, 'Nursery': 1100, 'LKG': 1150, 'UKG': 1200, '1': 1250, '2': 1300, '3': 1350, '4': 1600, '5': 1600, '6': 1900, '7': 1900, '8': 1900, '9': 2300, '10': 2500, '11': 3000, '12': 3200 },
+ cbse: { '9': 5000, '10': 5000, '11': 6000, '12': 6000 } };
+function _seedFees2027(){
+ const plans = getFeeStructures();
+ if (plans.some(p => p.session === FEES_2027.session)) return 0;
+ const today = new Date().toISOString().slice(0, 10);
+ ALL_CLASSES.forEach((c, i) => {
+  const m = FEES_2027.monthly[c]; if (!m) return;
+  const items = [{ head: 'Tuition Fee', amount: m * 12 }, { head: 'Admission Fee', amount: 2500 }, { head: 'Exam Fee', amount: 2500 }];
+  if (FEES_2027.cbse[c]) items.push({ head: 'CBSE Fee', amount: FEES_2027.cbse[c] });
+  plans.push({ id: 2027280001 + i, class: c, session: FEES_2027.session, items, transport: 0, monthlyFee: m, createdAt: today, lastUpdated: today, note: 'Standard fee 2027-28' });
+ });
+ saveFeeStructures(plans);
+ return ALL_CLASSES.length;
+}
 const ONE_TIME_FIXES = {
  _done: false,
  run(){
@@ -13225,6 +13244,7 @@ const ONE_TIME_FIXES = {
   try { if (_ensureEmployeeIds() && !(typeof _formInProgress === 'function' && _formInProgress())) renderApp(); } catch (e) { console.warn('employee ids', e); }
   if (!['owner','managing_director','trustee','admin','admin_teacher','accountant','accountant_teacher'].some(r => userRoles(currentUser.role).includes(r))) return;
   this._done = true;
+  try { _seedFees2027(); } catch (e) { console.warn('fees 2027-28', e); }
   try {
    const exps = get('expenses'), pays = getSalaryPayments(); let pc = false;
    // payments that belong to another staff record (record numbers only)
@@ -17387,7 +17407,7 @@ function renderStuMessages(s){
 
 const FEE_HEADS = [
   'Composite Fee', 'Tuition Fee', 'Admission Fee', 'Annual Fee', 'Book Fee', 'Books',
-  'Uniform', 'Transport', 'Exam Fee', 'Computer Fee', 'Activity/Event',
+  'Uniform', 'Transport', 'Exam Fee', 'CBSE Fee', 'Computer Fee', 'Activity/Event',
   'Library', 'Late Fee', 'Other'
 ];
 
@@ -17535,9 +17555,9 @@ function getFeeStructureForClass(cls, session){
  // 1) exact class + session, 2) exact class any session,
  // 3) NORMALIZED class + session, 4) NORMALIZED class any session
  return all.find(p => p.class === cls && p.session === sess)
-  || all.find(p => p.class === cls)
+  || all.find(p => p.class === cls && !(String(p.session || '') > sess))
   || all.find(p => _normalizeClass(p.class) === target && p.session === sess)
-  || all.find(p => _normalizeClass(p.class) === target)
+  || all.find(p => _normalizeClass(p.class) === target && !(String(p.session || '') > sess))
   || null;
 }
 
@@ -17584,9 +17604,18 @@ function applyFeeStructureToStudent(student){
  return student;
 }
 
+// which session the Fee Structure screen shows (this year, or next year's plans made in advance)
+let _feeStructSession = '';
+function _fsSess(){ return _feeStructSession || currentSession(); }
+function _fsSessions(){
+ const cur = currentSession(), y = parseInt(cur.slice(0, 4));
+ const set = new Set([cur, _sessionLabel(y + 1)]);
+ getFeeStructures().forEach(p => { if (p.session && String(p.session) >= _sessionLabel(y - 1)) set.add(String(p.session)); });
+ return [...set].sort();
+}
 function renderFeeStructureTab(){
  const plans = getFeeStructures();
- const session = currentSession();
+ const session = _fsSess(), cur = currentSession(), future = session > cur, past = session < cur;
  const classes = ALL_CLASSES;
  const sessionPlan = cls => plans.find(p => p.class === cls && p.session === session);
 
@@ -17594,14 +17623,19 @@ function renderFeeStructureTab(){
   <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
    <div>
     <h2 class="text-lg font-bold"><i class="fas fa-indian-rupee-sign text-amber-600 mr-1"></i>Fee Structure</h2>
-    <p class="text-xs text-gray-500">Academic session: <b>${session}</b> &nbsp;·&nbsp; Define fees per class. Students added to a class will auto-inherit these amounts.</p>
+    <p class="text-xs text-gray-500 flex flex-wrap items-center gap-2">Academic session:
+     <select id="feeStructSessSel" class="text-sm font-semibold" style="width:auto;padding:2px 8px">${_fsSessions().map(x => `<option value="${x}" ${x === session ? 'selected' : ''}>${x}${x === cur ? ' (this year)' : x > cur ? ' (next year)' : ''}</option>`).join('')}</select>
+     <span>Define fees per class. Students added to a class will auto-inherit these amounts.</span></p>
    </div>
    <div class="flex gap-2">
-    <button id="feeStructApplyAllBtn" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Apply current plans to all existing students"><i class="fas fa-wand-magic-sparkles mr-1"></i>Apply to All Students</button>
+    <button id="feeStructApplyAllBtn" ${session !== cur ? 'style="display:none"' : ''} class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Apply current plans to all existing students"><i class="fas fa-wand-magic-sparkles mr-1"></i>Apply to All Students</button>
     <button id="feeStructAddBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium"><i class="fas fa-plus mr-1"></i>Add / Edit Plan</button>
    </div>
   </div>
 
+  ${future ? `<div class="bg-sky-50 border-l-4 border-sky-500 p-3 rounded mb-4 text-sm text-sky-900">
+   <i class="fas fa-calendar-plus mr-1"></i><b>Fee plans for ${session}, made in advance.</b> They start on 1 April ${session.slice(0, 4)}. Until then every student keeps the ${cur} fees, and saving a plan here does not change any student's fee.
+  </div>` : past ? `<div class="bg-gray-50 border-l-4 border-gray-400 p-3 rounded mb-4 text-sm text-gray-700"><i class="fas fa-clock-rotate-left mr-1"></i>Plans from a past session, kept for the record.</div>` : ''}
   <div class="bg-amber-50 border-l-4 border-amber-400 p-3 rounded mb-4 text-sm text-amber-900">
    <i class="fas fa-info-circle mr-1"></i>
    <b>How it works:</b> Set a fee plan for each class. Every student in that class automatically shows the plan's total as their <b>Annual (class) fee</b>. The <b>Composite Fee</b> (what each family actually pays) stays blank until you set it per student after talking to the parent.
@@ -17610,7 +17644,7 @@ function renderFeeStructureTab(){
   ${(() => {
     // Diagnostic: how many students currently match a fee plan (by class), and which don't.
     const studs = getStudents().filter(s => !s.archived);
-    if (studs.length === 0) return '';
+    if (studs.length === 0 || session !== cur) return '';
     const matched = [], unmatched = {};
     studs.forEach(s => {
      const plan = getFeeStructureForClass(s.class);
@@ -17849,7 +17883,7 @@ function _fmLiveClasses(){
  return ALL_CLASSES.map(c => {
   const l = studs.filter(s => String(s.class) === c);
   let fee = l.length ? Math.round(l.reduce((a, s) => a + (Number(s.decidedFees) || Number(s.annualFees) || 0), 0) / l.length) : 0;
-  if (!fee) { const f = fs.find(x => String(x.class) === c); if (f) fee = (f.items || []).filter(i => !/admission/i.test(i.head || '')).reduce((a, i) => a + (Number(i.amount) || 0), 0); }
+  if (!fee) { const f = getFeeStructureForClass(c); if (f) fee = (f.items || []).filter(i => !/admission/i.test(i.head || '')).reduce((a, i) => a + (Number(i.amount) || 0), 0); }
   const fresh = l.filter(s => String(s.admissionDate || '') >= sessStart).length;
   return { cls: c, students: l.length, fee, intake: fresh };
  });
