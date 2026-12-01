@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-01.35">
+<meta name="mdbv-build" content="2026-12-01.36">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -18117,7 +18117,9 @@ function _fmRun(m, ovIn){
     newAdm = Math.max(0, S.reduce((a, b) => a + b, 0) - prevTot) + prevTot * _fmN(m.churn) / 100;
    }
    const nf = (y === 1 && byClass && m.nextFeesOn === true && m.nextFees) ? m.nextFees : null;
-   if (nf) {   // next year's fee for each class typed in (or filled from the fee plans) instead of a % rise
+   if (y === 1 && !byClass && m.nextFeesOn === true && _fmN(m.nextFeeSimple) > 0) {
+    const before = F[0]; F = [_fmN(m.nextFeeSimple) * (1 + W.fee / 100)]; feeIdx *= before > 0 ? F[0] / before : 1;
+   } else if (nf) {   // next year's fee for each class typed in (or filled from the fee plans) instead of a % rise
     const before = S.reduce((a, v, k) => a + v * F[k], 0);
     F = F.map((v, k) => _fmN(nf[cls[k].cls]) > 0 ? _fmN(nf[cls[k].cls]) * (1 + W.fee / 100) : v * (1 + _fmN(g.fee) / 100));
     const after = S.reduce((a, v, k) => a + v * F[k], 0);
@@ -18330,6 +18332,18 @@ function _fmYearOpts(withNone){ const Y = Math.round(_fmN(finModel.years, 5)); c
 function _fmSeg(path, opts){ const v = String(_fmGet(path)); return `<div class="fm-seg">${opts.map(([val, lab]) => `<button type="button" data-act="seg" data-k="${path}" data-v="${val}" class="${String(val) === v ? 'on' : ''}">${lab}</button>`).join('')}</div>`; }
 function _fmMoney(n){ const a = Math.abs(n); return (n < 0 ? '−' : '') + (a >= 1e7 ? '₹' + (a / 1e7).toFixed(2) + ' Cr' : a >= 1e5 ? '₹' + (a / 1e5).toFixed(2) + ' L' : _inr(a)); }
 
+function _fmNextBoxHTML(m, byClass){
+ return `<div class="fm-box"><b>Next year's fees (${_fmSess(1)})</b>
+      <div class="fm-h" style="margin:2px 0 8px">Use next year's new fees instead of a % rise. From the year after, the Growth tab's fee % applies again.</div>
+      ${_fmField('Next year', _fmSeg('nextFeesOn', [['false', 'A % rise (Growth tab)'], ['true', byClass ? 'Fee for each class' : 'New average fee']]))}
+      ${m.nextFeesOn ? `<div class="fm-row2">${_fmField('Discount per student', _fmIn('nextDiscount'), 'taken off the standard fee')}${_fmField('Add books', _fmSeg('nextBooks', [['true', 'Yes, this year\'s book price'], ['false', 'No']]))}</div>
+       <button type="button" data-act="fill-next" class="fm-btn-s"><i class="fas fa-wand-magic-sparkles"></i> Fill from the ${_fmSess(1)} fee plans</button>
+       ${byClass ? `<table class="fm-tbl" style="margin-top:8px"><thead><tr><th>Class</th><th>Fee per student ${_fmSess(1)}</th><th>Change</th></tr></thead><tbody>
+        ${(m.classes || []).map(c => { const nv = _fmN((m.nextFees || {})[c.cls]), ov = _fmN(c.fee); return `<tr><td>${_fmEsc(_fmCls(c.cls))}</td><td>${_fmIn('nextFees.' + c.cls, { w: '96px' })}</td><td class="fm-num">${nv && ov ? (nv >= ov ? '+' : '−') + Math.abs(Math.round((nv - ov) * 100 / ov)) + '%' : ''}</td></tr>`; }).join('')}
+       </tbody></table>` : `<div class="fm-row2" style="margin-top:8px">${_fmField('Average fee per student ' + _fmSess(1), _fmIn('nextFeeSimple'), 'the Fill button works it out from the class fees and this year\'s class sizes')}</div>`}
+       <div class="fm-h">The fee plans include the admission fee for every student, so keep "One-time fee per new student" at 0 to avoid counting it twice. Children of staff and boys leaving after Class 8 are not taken out here.</div>` : ''}
+     </div>`;
+}
 // ----- inputs -----
 function _fmInputsHTML(){
  const m = finModel, Y = Math.round(_fmN(m.years, 5));
@@ -18348,17 +18362,11 @@ function _fmInputsHTML(){
      ${(m.classes || []).map((c, i) => `<tr><td>${_fmEsc(_fmCls(c.cls))}</td><td>${_fmIn('classes.' + i + '.students', { w: '64px' })}</td><td>${_fmIn('classes.' + i + '.fee', { w: '96px' })}</td><td class="fm-num">${_fmMoney(_fmN(c.students) * _fmN(c.fee))}</td></tr>`).join('')}
      </tbody><tfoot><tr><td>Total</td><td class="fm-num">${Math.round(totS)}</td><td class="fm-num">${totS ? _inr(totG / totS) + ' avg' : ''}</td><td class="fm-num">${_fmMoney(totG)}</td></tr></tfoot></table>
      <div class="fm-h">The fee is what one student is charged in a year after concessions: tuition, annual charges, books and transport, as decided.</div>
-     <div class="fm-box"><b>Next year's fees (${_fmSess(1)})</b>
-      <div class="fm-h" style="margin:2px 0 8px">Use the new fee for each class next year instead of a % rise. From the year after, the Growth tab's fee % applies again.</div>
-      ${_fmField('Next year', _fmSeg('nextFeesOn', [['false', 'A % rise (Growth tab)'], ['true', 'Fee for each class']]))}
-      ${m.nextFeesOn ? `<div class="fm-row2">${_fmField('Discount per student', _fmIn('nextDiscount'), 'taken off the standard fee')}${_fmField('Add books', _fmSeg('nextBooks', [['true', 'Yes, this year\'s book price'], ['false', 'No']]))}</div>
-       <button type="button" data-act="fill-next" class="fm-btn-s"><i class="fas fa-wand-magic-sparkles"></i> Fill from the ${_fmSess(1)} fee plans</button>
-       <table class="fm-tbl" style="margin-top:8px"><thead><tr><th>Class</th><th>Fee per student ${_fmSess(1)}</th><th>Change</th></tr></thead><tbody>
-        ${(m.classes || []).map(c => { const nv = _fmN((m.nextFees || {})[c.cls]), ov = _fmN(c.fee); return `<tr><td>${_fmEsc(_fmCls(c.cls))}</td><td>${_fmIn('nextFees.' + c.cls, { w: '96px' })}</td><td class="fm-num">${nv && ov ? (nv >= ov ? '+' : '−') + Math.abs(Math.round((nv - ov) * 100 / ov)) + '%' : ''}</td></tr>`; }).join('')}
-       </tbody></table>
-       <div class="fm-h">The fee plans include the admission fee for every student, so keep "One-time fee per new student" at 0 to avoid counting it twice. Children of staff and boys leaving after Class 8 are not taken out here.</div>` : ''}
-     </div>`
-   : `<div class="fm-row2">${_fmField('Students', _fmIn('simple.students'))}${_fmField('Average fee per student /yr', _fmIn('simple.fee'), 'after concessions')}</div>`}
+     ${_fmNextBoxHTML(m, true)}`
+   : `<div class="fm-row2">${_fmField('Students', _fmIn('simple.students'))}${_fmField('Average fee per student /yr', _fmIn('simple.fee'), 'after concessions')}</div>
+     ${(() => { const cs = m.classes || [], n = cs.reduce((a, c) => a + _fmN(c.students), 0), g = cs.reduce((a, c) => a + _fmN(c.students) * _fmN(c.fee), 0); const avg = n ? Math.round(g / n) : 0;
+       return n && (Math.round(n) !== Math.round(_fmN(m.simple.students)) || avg !== Math.round(_fmN(m.simple.fee))) ? `<div class="fm-h" style="margin-top:4px">The class table works out to <b>${Math.round(n)} students at ${_inr(avg)}</b> average. <button type="button" data-act="simple-from-classes" class="fm-btn-s" style="margin-left:6px">Use these</button></div>` : ''; })()}
+     ${_fmNextBoxHTML(m, false)}`}
    <div class="fm-row2">${_fmField('New admissions this year', _fmIn('newThisYear'))}${_fmField('One-time fee per new student', _fmIn('admissionFee'), 'Leave 0 if it is already inside the fee above')}</div>
    <button type="button" data-act="live-students" class="fm-btn-s"><i class="fas fa-rotate"></i> Refill from today's student records</button>`;
  } else if (_fmInTab === 'growth') {
@@ -18734,6 +18742,10 @@ function _attachFinancialModelEvents(){
   else if (a === 'seg') { _fmSet(b.dataset.k, b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : b.dataset.v); if (b.dataset.k === 'feeMode' && b.dataset.v === 'simple') finModel.growthMode = 'percent'; _fmInputsRerender(); _finRecalc(); }
   else if (a === 'add') { const l = b.dataset.list; (finModel[l] = finModel[l] || []).push(_fmNewLine(l)); _fmInputsRerender(); _finRecalc(); }
   else if (a === 'del') { const l = b.dataset.list; finModel[l].splice(Number(b.dataset.i), 1); _fmInputsRerender(); _finRecalc(); }
+  else if (a === 'simple-from-classes') {
+   const cs = finModel.classes || [], n = cs.reduce((x, c) => x + _fmN(c.students), 0), g = cs.reduce((x, c) => x + _fmN(c.students) * _fmN(c.fee), 0);
+   if (n) { finModel.simple.students = Math.round(n); finModel.simple.fee = Math.round(g / n); _fmInputsRerender(); _finRecalc(); showToast('Average updated from the class table'); }
+  }
   else if (a === 'fill-next') {
    const sess = _fmSess(1), disc = _fmN(finModel.nextDiscount), books = finModel.nextBooks !== false && finModel.nextBooks !== 'false';
    const plans = getFeeStructures(), nf = {}; let n = 0;
@@ -18744,6 +18756,8 @@ function _attachFinancialModelEvents(){
     nf[c.cls] = Math.max(0, planTotal(pl) - disc + bk); n++;
    });
    if (!n) { alert('No fee plans for ' + sess + ' yet. Set them in Fee Structure first.'); return; }
+   const cs = finModel.classes || []; let wn = 0, wg = 0; cs.forEach(c => { if (nf[c.cls]) { wn += _fmN(c.students); wg += _fmN(c.students) * nf[c.cls]; } });
+   if (wn) finModel.nextFeeSimple = Math.round(wg / wn);
    finModel.nextFees = nf; finModel.nextFeesOn = true; _fmInputsRerender(); _finRecalc(); showToast(`Filled ${n} classes from the ${sess} fee plans`);
   }
   else if (a === 'preset') { const s = Number(b.dataset.s), f = Number(b.dataset.f); finModel.growth = (finModel.growth || []).map(() => ({ student: s, fee: f })); _fmInputsRerender(); _finRecalc(); }
