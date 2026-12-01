@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-01.29">
+<meta name="mdbv-build" content="2026-12-01.30">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5139,6 +5139,26 @@ function _renderStuDocs(){
  }));
 }
 
+// Staff-child line in the student form: shows the half (or free) fee and offers it as the Composite Fee
+function _stuStaffNote(){
+ const sp = document.getElementById('dmStuStaffParent'), note = document.getElementById('dmStuStaffNote'), btn = document.getElementById('dmStuStaffApply');
+ if (!sp || !note) return;
+ const tid = Number(sp.value) || 0, std = parseInt(document.getElementById('dmStuAnnual')?.value) || 0;
+ if (!tid) { note.innerHTML = ''; btn?.classList.add('hidden'); return; }
+ const pct = staffChildPct(tid), fee = staffChildFee(std, tid);
+ note.innerHTML = pct === 100 ? `Staff ward: <b>free of cost</b> (Composite Fee Rs.0).`
+  : std ? `Staff child: ${STAFF_CHILD_PCT}% of the standard fee Rs.${std.toLocaleString('en-IN')} = <b>Rs.${fee.toLocaleString('en-IN')}</b>.` : `Staff child: ${STAFF_CHILD_PCT}% of the standard fee. Enter the Annual Fees first.`;
+ if (btn) { btn.classList.toggle('hidden', !(pct === 100 || std)); btn.dataset.fee = String(fee); }
+}
+document.addEventListener('change', e => { if (e.target && e.target.id === 'dmStuStaffParent') _stuStaffNote(); });
+document.addEventListener('input', e => { if (e.target && e.target.id === 'dmStuAnnual') _stuStaffNote(); });
+document.addEventListener('click', e => {
+ const b = e.target && e.target.closest && e.target.closest('#dmStuStaffApply'); if (!b) return;
+ const d = document.getElementById('dmStuDecided'); if (!d) return;
+ d.value = b.dataset.fee || '0'; d.dispatchEvent(new Event('input', { bubbles: true }));
+ if (!(Number(b.dataset.fee) > 0)) { const bal = document.getElementById('dmStuFeeBal'); if (bal) bal.value = 0; }
+ showToast('Composite Fee set to Rs.' + (Number(b.dataset.fee) || 0).toLocaleString('en-IN'));
+});
 // Installment plan — working array while the student modal is open
 let _stuInstallments = [];
 function _renderStuInstallments(){
@@ -6820,6 +6840,11 @@ function renderDataManagementModals(){
      <label class="text-sm flex items-center gap-1"><input type="checkbox" id="dmStuBpl" class="w-auto"> BPL (Below Poverty Line)</label>
      <label class="text-sm flex items-center gap-1"><input type="checkbox" id="dmStuCwsn" class="w-auto"> CWSN (Children with Special Needs)</label>
      <label class="text-sm flex items-center gap-1"><input type="checkbox" id="dmStuFreeChild" class="w-auto"> RTE Free Child</label>
+    </div>
+    <div class="col-span-2 md:col-span-3 flex flex-wrap items-end gap-3 mt-1 bg-teal-50 rounded px-3 py-2">
+     <div><label class="text-xs font-medium">Child of a staff member</label><select id="dmStuStaffParent" style="min-width:220px"><option value="">— No —</option>${sortStaffByName(getActiveTeachers()).map(t => `<option value="${t.id}">${escapeHTML(t.name || '')}${t.designation ? ' · ' + escapeHTML(t.designation) : ''}</option>`).join('')}</select></div>
+     <div id="dmStuStaffNote" class="text-sm text-teal-900 flex-1"></div>
+     <button type="button" id="dmStuStaffApply" class="hidden bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded text-xs font-medium">Use as Composite Fee</button>
     </div>
     <div class="col-span-2 md:col-span-3 mt-3 pt-3 border-t border-gray-200 bg-emerald-50 -mx-1 px-3 py-3 rounded">
      <div class="text-xs font-semibold text-emerald-900 mb-1"><i class="fas fa-calculator mr-1"></i>How the balance is worked out</div>
@@ -8803,6 +8828,12 @@ function attachFeeStructureEvents(){
 
  document.getElementById('feeStructAddBtn')?.addEventListener('click', () => openPlanModal(null));
  document.getElementById('feeStructSessSel')?.addEventListener('change', e => { _feeStructSession = e.target.value; refresh(); });
+ document.querySelectorAll('.scMarkBtn, .scNoBtn').forEach(b => b.addEventListener('click', () => {
+  const all = getStudents(), st = all.find(x => String(x.id) === b.dataset.sid); if (!st) return;
+  if (b.classList.contains('scMarkBtn')) { st.staffParentId = Number(b.dataset.tid); showToast(`${st.name} marked as a staff child — set the Composite Fee in the student's record`); }
+  else { st.staffChildChecked = true; showToast(`${st.name}: not a staff child`); }
+  saveStudents(all); refresh();
+ }));
  document.querySelectorAll('.editFeeStructBtn').forEach(b => b.addEventListener('click', () => openPlanModal(b.dataset.class)));
  document.querySelectorAll('.addFeeStructBtn').forEach(b => b.addEventListener('click', () => openPlanModal(b.dataset.class)));
 
@@ -17603,6 +17634,50 @@ function _feePayPlans(plan){
   halfYearly: { first: first + monthly * 6, rest: monthly * 6, months: PAY_PLAN_MONTHS.halfYearly },
   total: first + monthly * 12 };
 }
+// ===== Children of staff =====
+// A staff member's child pays half the standard fee; the owner has made one staff member's ward fully free.
+const STAFF_CHILD_PCT = 50;
+const STAFF_CHILD_FREE = [1783741534685]; // staff record whose ward studies free of cost (owner's decision, Dec 2026)
+function staffChildPct(teacherId){ if (!teacherId) return 0; return STAFF_CHILD_FREE.includes(Number(teacherId)) ? 100 : STAFF_CHILD_PCT; }
+function staffChildFee(standard, teacherId){ return Math.round((Number(standard) || 0) * (100 - staffChildPct(teacherId)) / 100); }
+function _staffName(id){ const t = getTeachers().find(x => String(x.id) === String(id)); return t ? t.name : ''; }
+function _nextClassOf(c){ const i = ALL_CLASSES.indexOf(String(c)); return i > -1 && i < ALL_CLASSES.length - 1 ? ALL_CLASSES[i + 1] : null; }
+// Students whose parent phone matches a staff member's phone and who are not yet marked (or ruled out)
+function _staffChildSuggestions(){
+ const p10 = x => String(x || '').replace(/\D/g, '').slice(-10);
+ const staff = getActiveTeachers().map(t => ({ t, ph: p10(t.phone) })).filter(x => x.ph.length === 10);
+ const out = [];
+ getStudents().filter(st => !st.archived && !st.staffParentId && !st.staffChildChecked).forEach(st => {
+  const ph = [p10(st.parentPhone), p10(st.alternatePhone)];
+  const m = staff.find(x => ph.includes(x.ph)); if (m) out.push({ st, t: m.t });
+ });
+ return out;
+}
+function renderStaffChildrenPanel(viewSession){
+ const marked = getStudents().filter(st => !st.archived && st.staffParentId);
+ const sugg = _staffChildSuggestions();
+ const r = n => 'Rs.' + Math.round(n).toLocaleString('en-IN');
+ const cur = currentSession(), next = viewSession > cur;
+ const rows = marked.map(st => {
+  const pct = staffChildPct(st.staffParentId);
+  let std, cls = st.class;
+  if (next) { cls = _nextClassOf(st.class); const pl = cls ? getFeeStructures().find(p => p.class === cls && p.session === viewSession) : null; std = pl ? planTotal(pl) : 0; }
+  else std = Number(st.annualFees) || planTotal(getFeeStructureForClass(st.class));
+  return `<tr class="border-t"><td class="p-2 font-medium">${escapeHTML(st.name || '')}</td><td class="p-2">${cls ? 'Class ' + escapeHTML(String(cls)) : '<span class="text-gray-400">leaves after Class 12</span>'}</td>
+   <td class="p-2">${escapeHTML(_staffName(st.staffParentId) || '—')}</td><td class="p-2">${pct === 100 ? '<b class="text-emerald-700">Free</b>' : pct + '% off'}</td>
+   <td class="p-2 text-right">${std ? r(std) : '—'}</td><td class="p-2 text-right font-semibold">${std ? r(staffChildFee(std, st.staffParentId)) : '—'}</td>
+   ${next ? '' : `<td class="p-2 text-right">${st.decidedFees ? r(st.decidedFees) : '<span class="text-amber-700">not set</span>'}</td>`}</tr>`;
+ }).join('');
+ return `<div class="bg-white border rounded-lg p-3 mb-6">
+  <h3 class="font-semibold text-sm mb-1"><i class="fas fa-people-roof text-teal-600 mr-1"></i>Children of staff — ${viewSession}</h3>
+  <p class="text-xs text-gray-500 mb-2">Staff children pay ${STAFF_CHILD_PCT}% of the standard fee; one staff ward studies free. Mark a child in the student's record (Edit → "Child of a staff member").${next ? ' Next year\'s fee uses the class each child moves up to.' : ''}</p>
+  ${marked.length ? `<div class="overflow-x-auto"><table class="text-sm w-full border"><thead class="bg-teal-50 text-xs"><tr><th class="text-left p-2">Student</th><th class="text-left p-2">${next ? 'Class next year' : 'Class'}</th><th class="text-left p-2">Staff member</th><th class="text-left p-2">Concession</th><th class="text-right p-2">Standard fee</th><th class="text-right p-2">Fee to charge</th>${next ? '' : '<th class="text-right p-2">Composite fee now</th>'}</tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="text-xs text-gray-400">No student is marked as a staff child yet.</div>'}
+  ${sugg.length ? `<div class="mt-3 pt-2 border-t"><div class="text-xs font-semibold text-amber-800 mb-1"><i class="fas fa-magnifying-glass mr-1"></i>Possible staff children (parent phone matches a staff phone) — please check</div>
+   ${sugg.map(({ st, t }) => `<div class="flex flex-wrap items-center gap-2 text-sm py-1"><span><b>${escapeHTML(st.name || '')}</b> (Class ${escapeHTML(String(st.class || ''))}) — ${escapeHTML(t.name || '')}</span>
+    <button class="scMarkBtn bg-teal-600 hover:bg-teal-700 text-white px-2 py-0.5 rounded text-xs" data-sid="${st.id}" data-tid="${t.id}">Yes, staff child</button>
+    <button class="scNoBtn bg-gray-200 hover:bg-gray-300 px-2 py-0.5 rounded text-xs" data-sid="${st.id}">No</button></div>`).join('')}</div>` : ''}
+ </div>`;
+}
 // Compute total annual fee from a plan
 function planTotal(plan){
  if (!plan) return 0;
@@ -17688,6 +17763,8 @@ function renderFeeStructureTab(){
      </div>` : `<div class="mt-1 text-xs text-emerald-600"><i class="fas fa-check mr-1"></i>Every student's class has a matching fee plan.</div>`}
     </div>`;
   })()}
+
+  ${renderStaffChildrenPanel(session)}
 
   <!-- Grid: one card per class -->
   <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mb-6">
@@ -19877,7 +19954,7 @@ function _villageDues(){
  // composite fee has not been set yet (their amount can't be worked out, so they are flagged).
  const due = getStudents().filter(s => !s.archived && (
    ((Number(s.feeBalance)||0) + (Number(s.previousDues)||0)) > 0 ||
-   (!(Number(s.decidedFees) > 0) && !s.freeChild && !/free/i.test(String(s.feeNote||'')))
+   (!(Number(s.decidedFees) > 0) && !s.freeChild && !(s.staffParentId && staffChildPct(s.staffParentId) === 100) && !/free/i.test(String(s.feeNote||'')))
  ));
  const groups = {};
  due.forEach(s => {
@@ -26646,6 +26723,8 @@ function attachDataManagementEvents(){
     document.getElementById('dmStuBpl').checked = !!s.bpl;
     document.getElementById('dmStuCwsn').checked = !!s.cwsn;
     document.getElementById('dmStuFreeChild').checked = !!s.freeChild;
+    { const sp = document.getElementById('dmStuStaffParent'); if (sp) sp.value = s.staffParentId ? String(s.staffParentId) : ''; }
+    _stuStaffNote();
     _stuDocs = Array.isArray(s.documents) ? [...s.documents] : [];
     _renderStuDocs();
     _stuInstallments = Array.isArray(s.installments) ? JSON.parse(JSON.stringify(s.installments)) : [];
@@ -26653,6 +26732,7 @@ function attachDataManagementEvents(){
    }
   } else {
    document.getElementById('dmStudentModalTitle').innerText = 'Add Student';
+   { const sp = document.getElementById('dmStuStaffParent'); if (sp) sp.value = ''; } _stuStaffNote();
    ['dmStuDecided','dmStuOpening','dmStuFeeBal'].forEach(i => { const e = document.getElementById(i); if (e) e.oninput = null; });
    // Auto-generate the next admission number so new students never end up blank.
    document.getElementById('dmStuAdmNo').value = nextAdmissionNo();
@@ -26775,6 +26855,7 @@ function attachDataManagementEvents(){
     bpl: document.getElementById('dmStuBpl').checked,
     cwsn: document.getElementById('dmStuCwsn').checked,
     freeChild: document.getElementById('dmStuFreeChild').checked,
+    staffParentId: Number(document.getElementById('dmStuStaffParent')?.value) || 0,
     documents: _stuDocs.slice(),
     installments: _stuInstallments.slice()
   };
