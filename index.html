@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-01.30">
+<meta name="mdbv-build" content="2026-12-01.31">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -13277,6 +13277,14 @@ const ONE_TIME_FIXES = {
   if (!['owner','managing_director','trustee','admin','admin_teacher','accountant','accountant_teacher'].some(r => userRoles(currentUser.role).includes(r))) return;
   this._done = true;
   try { _seedFees2027(); } catch (e) { console.warn('fees 2027-28', e); }
+  // children of staff confirmed by the owner (record numbers only); the Composite Fee is not changed here
+  try {
+   const all = getStudents(); let ch = false;
+   [[1782050383192, 1790956528885], [1782050405130, 1790956528885]].forEach(([sid, tid]) => {
+    const st = all.find(x => x.id === sid); if (st && !st.staffParentId && !st.staffChildChecked) { st.staffParentId = tid; ch = true; }
+   });
+   if (ch) saveStudents(all);
+  } catch (e) { console.warn('staff children', e); }
   try {
    const exps = get('expenses'), pays = getSalaryPayments(); let pc = false;
    // payments that belong to another staff record (record numbers only)
