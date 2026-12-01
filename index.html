@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-01.32">
+<meta name="mdbv-build" content="2026-12-01.33">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -13280,7 +13280,7 @@ const ONE_TIME_FIXES = {
   // children of staff confirmed by the owner (record numbers only); the Composite Fee is not changed here
   try {
    const all = getStudents(); let ch = false;
-   [[1782050383192, 1790956528885], [1782050405130, 1790956528885]].forEach(([sid, tid]) => {
+   [[1782050383192, 1790956528885], [1782050405130, 1790956528885], [1782050415553, 1790956528885]].forEach(([sid, tid]) => {
     const st = all.find(x => x.id === sid); if (st && !st.staffParentId && !st.staffChildChecked) { st.staffParentId = tid; ch = true; }
    });
    if (ch) saveStudents(all);
