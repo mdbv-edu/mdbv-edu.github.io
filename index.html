@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-01.34">
+<meta name="mdbv-build" content="2026-12-01.35">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -18410,7 +18410,7 @@ function _fmInputsHTML(){
      <div class="fm-h">Repaid from the next year: about ${_inr(emi)} a year (${_inr(emi / 12)} a month).</div></div>`; }).join('')}
    <button type="button" data-act="add" data-list="loans" class="fm-btn-s"><i class="fas fa-plus"></i> Add a loan</button>`;
  }
- return `<div class="fm-panel"><div class="fm-intabs">${tabs.map(([k, l, ic]) => `<button type="button" data-act="intab" data-v="${k}" class="${_fmInTab === k ? 'on' : ''}"><i class="fas fa-${ic}"></i>${l}</button>`).join('')}</div>
+ return `<div class="fm-panel"><div style="padding:12px 14px 4px;font-weight:700;font-size:16px;color:var(--fm-ink)"><i class="fas fa-pen" style="color:var(--fm-acc);margin-right:6px"></i>Edit the plan <span style="font-weight:400;font-size:12.5px;color:var(--fm-mute)">· students &amp; fees, growth, staff, costs, income, loans</span></div><div class="fm-intabs">${tabs.map(([k, l, ic]) => `<button type="button" data-act="intab" data-v="${k}" class="${_fmInTab === k ? 'on' : ''}"><i class="fas fa-${ic}"></i>${l}</button>`).join('')}</div>
   <div class="fm-inbody">${body}</div></div>`;
 }
 function _fmAmtWords(v, kind){ v = _fmN(v); return v ? _fmMoney(v) + (kind === 'perStudent' ? ' per student' : ' a year') : ''; }
