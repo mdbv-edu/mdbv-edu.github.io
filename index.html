@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-01.31">
+<meta name="mdbv-build" content="2026-12-01.32">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -17650,6 +17650,8 @@ function staffChildPct(teacherId){ if (!teacherId) return 0; return STAFF_CHILD_
 function staffChildFee(standard, teacherId){ return Math.round((Number(standard) || 0) * (100 - staffChildPct(teacherId)) / 100); }
 function _staffName(id){ const t = getTeachers().find(x => String(x.id) === String(id)); return t ? t.name : ''; }
 function _nextClassOf(c){ const i = ALL_CLASSES.indexOf(String(c)); return i > -1 && i < ALL_CLASSES.length - 1 ? ALL_CLASSES[i + 1] : null; }
+// The class a student moves into next year, or null if they leave: after Class 12, and boys after Class 8 (Classes 9-12 are girls only)
+function _nextClassFor(st){ const n = _nextClassOf(st.class); if (!n) return null; if (/^m/i.test(String(st.gender || '')) && Number(n) >= 9) return null; return n; }
 // Students whose parent phone matches a staff member's phone and who are not yet marked (or ruled out)
 function _staffChildSuggestions(){
  const p10 = x => String(x || '').replace(/\D/g, '').slice(-10);
@@ -17669,9 +17671,9 @@ function renderStaffChildrenPanel(viewSession){
  const rows = marked.map(st => {
   const pct = staffChildPct(st.staffParentId);
   let std, cls = st.class;
-  if (next) { cls = _nextClassOf(st.class); const pl = cls ? getFeeStructures().find(p => p.class === cls && p.session === viewSession) : null; std = pl ? planTotal(pl) : 0; }
+  if (next) { cls = _nextClassFor(st); const pl = cls ? getFeeStructures().find(p => p.class === cls && p.session === viewSession) : null; std = pl ? planTotal(pl) : 0; }
   else std = Number(st.annualFees) || planTotal(getFeeStructureForClass(st.class));
-  return `<tr class="border-t"><td class="p-2 font-medium">${escapeHTML(st.name || '')}</td><td class="p-2">${cls ? 'Class ' + escapeHTML(String(cls)) : '<span class="text-gray-400">leaves after Class 12</span>'}</td>
+  return `<tr class="border-t"><td class="p-2 font-medium">${escapeHTML(st.name || '')}</td><td class="p-2">${cls ? 'Class ' + escapeHTML(String(cls)) : `<span class="text-gray-400">leaves after Class ${escapeHTML(String(st.class))}</span>`}</td>
    <td class="p-2">${escapeHTML(_staffName(st.staffParentId) || '—')}</td><td class="p-2">${pct === 100 ? '<b class="text-emerald-700">Free</b>' : pct + '% off'}</td>
    <td class="p-2 text-right">${std ? r(std) : '—'}</td><td class="p-2 text-right font-semibold">${std ? r(staffChildFee(std, st.staffParentId)) : '—'}</td>
    ${next ? '' : `<td class="p-2 text-right">${st.decidedFees ? r(st.decidedFees) : '<span class="text-amber-700">not set</span>'}</td>`}</tr>`;
