@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-11-30.26">
+<meta name="mdbv-build" content="2026-12-01.27">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -870,6 +870,7 @@
     .w-facts { gap: 12px 22px; }
   }
 @media (max-width:640px){.fee-tbl th,.fee-tbl td{padding:9px 7px!important;font-size:13px!important}.fee-tbl th{white-space:normal}.fee-tbl td{white-space:nowrap}}
+.fee-then{display:block;font-size:12.5px;color:var(--ink-soft,#666);font-weight:400}.fee-sub{font-weight:400;font-size:12px;opacity:.8}
 .fee-vils{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.fee-vil{display:flex;justify-content:space-between;gap:10px;background:var(--cream,#fff);border:1px solid var(--line,#e5e0d5);padding:10px 14px;font-size:15px}.fee-vil b{white-space:nowrap}
 </style>
 </head>
@@ -1804,7 +1805,7 @@ function renderAdmissions() {
       <div class="max-w-7xl mx-auto px-6 py-20">
         <div class="text-xs uppercase tracking-[0.25em] text-burgundy font-semibold mb-3">Fee Structure</div>
         <h2 class="font-display text-5xl text-ink mb-4">Fees for 2027-28, class by class</h2>
-        <p class="text-ink-soft" style="font-size:16px;max-width:760px;margin-bottom:24px">Fees are paid quarterly (every 3 months) or half-yearly (every 6 months). The admission fee and examination fee are added to the payment, and the CBSE fee for Classes 9 to 12. The school bus fee depends on your village.</p>
+        <p class="text-ink-soft" style="font-size:16px;max-width:760px;margin-bottom:24px">Choose one way to pay: quarterly (April, July, October, January) or half-yearly (April and October). The admission fee (₹2,500) and examination fee (₹2,500) are paid with the first payment, and the CBSE fee for Classes 9 to 12 at CBSE registration. Both ways add up to the same total for the year. The school bus fee depends on your village.</p>
         <div class="flex flex-wrap gap-3" style="margin-bottom:28px">
           <a href="assets/docs/fee-structure-2027-28.pdf" target="_blank" rel="noopener" class="btn-primary"><i class="fas fa-file-pdf"></i> Fee structure 2027-28 (PDF)</a>
           <a href="assets/docs/fee-payment-schedule-2027-28.pdf" target="_blank" rel="noopener" class="btn-primary" style="background:#fff;color:#1e2e64;border:1.5px solid #1e2e64"><i class="fas fa-calendar-check"></i> Class-wise payment schedule (PDF)</a>
@@ -1816,11 +1817,11 @@ function renderAdmissions() {
         </div>
         <div class="bg-cream border border-line overflow-x-auto">
           <table class="md-table no-cards fee-tbl">
-            <thead><tr><th>Class</th><th>Monthly fee</th><th>Tuition, 3 months</th><th>Tuition, 6 months</th><th>CBSE fee</th></tr></thead>
-            <tbody><tr><td>Pre-Nursery</td><td><b>₹ 1,000</b></td><td>₹ 3,000</td><td>₹ 6,000</td><td>—</td></tr><tr><td>Nursery</td><td><b>₹ 1,100</b></td><td>₹ 3,300</td><td>₹ 6,600</td><td>—</td></tr><tr><td>LKG</td><td><b>₹ 1,150</b></td><td>₹ 3,450</td><td>₹ 6,900</td><td>—</td></tr><tr><td>UKG</td><td><b>₹ 1,200</b></td><td>₹ 3,600</td><td>₹ 7,200</td><td>—</td></tr><tr><td>Class 1</td><td><b>₹ 1,250</b></td><td>₹ 3,750</td><td>₹ 7,500</td><td>—</td></tr><tr><td>Class 2</td><td><b>₹ 1,300</b></td><td>₹ 3,900</td><td>₹ 7,800</td><td>—</td></tr><tr><td>Class 3</td><td><b>₹ 1,350</b></td><td>₹ 4,050</td><td>₹ 8,100</td><td>—</td></tr><tr><td>Class 4</td><td><b>₹ 1,600</b></td><td>₹ 4,800</td><td>₹ 9,600</td><td>—</td></tr><tr><td>Class 5</td><td><b>₹ 1,600</b></td><td>₹ 4,800</td><td>₹ 9,600</td><td>—</td></tr><tr><td>Class 6</td><td><b>₹ 1,900</b></td><td>₹ 5,700</td><td>₹ 11,400</td><td>—</td></tr><tr><td>Class 7</td><td><b>₹ 1,900</b></td><td>₹ 5,700</td><td>₹ 11,400</td><td>—</td></tr><tr><td>Class 8</td><td><b>₹ 1,900</b></td><td>₹ 5,700</td><td>₹ 11,400</td><td>—</td></tr><tr><td>Class 9</td><td><b>₹ 2,300</b></td><td>₹ 6,900</td><td>₹ 13,800</td><td>₹ 5,000</td></tr><tr><td>Class 10</td><td><b>₹ 2,500</b></td><td>₹ 7,500</td><td>₹ 15,000</td><td>₹ 5,000</td></tr><tr><td>Class 11</td><td><b>₹ 3,000</b></td><td>₹ 9,000</td><td>₹ 18,000</td><td>₹ 6,000</td></tr><tr><td>Class 12</td><td><b>₹ 3,200</b></td><td>₹ 9,600</td><td>₹ 19,200</td><td>₹ 6,000</td></tr></tbody>
+            <thead><tr><th>Class</th><th>Monthly fee</th><th>Quarterly<br><span class="fee-sub">April · July · Oct · Jan</span></th><th>Half-yearly<br><span class="fee-sub">April · October</span></th><th>CBSE fee<br><span class="fee-sub">at registration</span></th><th>Year total</th></tr></thead>
+            <tbody><tr><td>Pre-Nursery</td><td><b>₹ 1,000</b></td><td><b>₹ 8,000</b><span class="fee-then">then ₹ 3,000 × 3</span></td><td><b>₹ 11,000</b><span class="fee-then">then ₹ 6,000</span></td><td>—</td><td><b>₹ 17,000</b></td></tr><tr><td>Nursery</td><td><b>₹ 1,100</b></td><td><b>₹ 8,300</b><span class="fee-then">then ₹ 3,300 × 3</span></td><td><b>₹ 11,600</b><span class="fee-then">then ₹ 6,600</span></td><td>—</td><td><b>₹ 18,200</b></td></tr><tr><td>LKG</td><td><b>₹ 1,150</b></td><td><b>₹ 8,450</b><span class="fee-then">then ₹ 3,450 × 3</span></td><td><b>₹ 11,900</b><span class="fee-then">then ₹ 6,900</span></td><td>—</td><td><b>₹ 18,800</b></td></tr><tr><td>UKG</td><td><b>₹ 1,200</b></td><td><b>₹ 8,600</b><span class="fee-then">then ₹ 3,600 × 3</span></td><td><b>₹ 12,200</b><span class="fee-then">then ₹ 7,200</span></td><td>—</td><td><b>₹ 19,400</b></td></tr><tr><td>Class 1</td><td><b>₹ 1,250</b></td><td><b>₹ 8,750</b><span class="fee-then">then ₹ 3,750 × 3</span></td><td><b>₹ 12,500</b><span class="fee-then">then ₹ 7,500</span></td><td>—</td><td><b>₹ 20,000</b></td></tr><tr><td>Class 2</td><td><b>₹ 1,300</b></td><td><b>₹ 8,900</b><span class="fee-then">then ₹ 3,900 × 3</span></td><td><b>₹ 12,800</b><span class="fee-then">then ₹ 7,800</span></td><td>—</td><td><b>₹ 20,600</b></td></tr><tr><td>Class 3</td><td><b>₹ 1,350</b></td><td><b>₹ 9,050</b><span class="fee-then">then ₹ 4,050 × 3</span></td><td><b>₹ 13,100</b><span class="fee-then">then ₹ 8,100</span></td><td>—</td><td><b>₹ 21,200</b></td></tr><tr><td>Class 4</td><td><b>₹ 1,600</b></td><td><b>₹ 9,800</b><span class="fee-then">then ₹ 4,800 × 3</span></td><td><b>₹ 14,600</b><span class="fee-then">then ₹ 9,600</span></td><td>—</td><td><b>₹ 24,200</b></td></tr><tr><td>Class 5</td><td><b>₹ 1,600</b></td><td><b>₹ 9,800</b><span class="fee-then">then ₹ 4,800 × 3</span></td><td><b>₹ 14,600</b><span class="fee-then">then ₹ 9,600</span></td><td>—</td><td><b>₹ 24,200</b></td></tr><tr><td>Class 6</td><td><b>₹ 1,900</b></td><td><b>₹ 10,700</b><span class="fee-then">then ₹ 5,700 × 3</span></td><td><b>₹ 16,400</b><span class="fee-then">then ₹ 11,400</span></td><td>—</td><td><b>₹ 27,800</b></td></tr><tr><td>Class 7</td><td><b>₹ 1,900</b></td><td><b>₹ 10,700</b><span class="fee-then">then ₹ 5,700 × 3</span></td><td><b>₹ 16,400</b><span class="fee-then">then ₹ 11,400</span></td><td>—</td><td><b>₹ 27,800</b></td></tr><tr><td>Class 8</td><td><b>₹ 1,900</b></td><td><b>₹ 10,700</b><span class="fee-then">then ₹ 5,700 × 3</span></td><td><b>₹ 16,400</b><span class="fee-then">then ₹ 11,400</span></td><td>—</td><td><b>₹ 27,800</b></td></tr><tr><td>Class 9</td><td><b>₹ 2,300</b></td><td><b>₹ 11,900</b><span class="fee-then">then ₹ 6,900 × 3</span></td><td><b>₹ 18,800</b><span class="fee-then">then ₹ 13,800</span></td><td>₹ 5,000</td><td><b>₹ 37,600</b></td></tr><tr><td>Class 10</td><td><b>₹ 2,500</b></td><td><b>₹ 12,500</b><span class="fee-then">then ₹ 7,500 × 3</span></td><td><b>₹ 20,000</b><span class="fee-then">then ₹ 15,000</span></td><td>₹ 5,000</td><td><b>₹ 40,000</b></td></tr><tr><td>Class 11</td><td><b>₹ 3,000</b></td><td><b>₹ 14,000</b><span class="fee-then">then ₹ 9,000 × 3</span></td><td><b>₹ 23,000</b><span class="fee-then">then ₹ 18,000</span></td><td>₹ 6,000</td><td><b>₹ 47,000</b></td></tr><tr><td>Class 12</td><td><b>₹ 3,200</b></td><td><b>₹ 14,600</b><span class="fee-then">then ₹ 9,600 × 3</span></td><td><b>₹ 24,200</b><span class="fee-then">then ₹ 19,200</span></td><td>₹ 6,000</td><td><b>₹ 49,400</b></td></tr></tbody>
           </table>
         </div>
-        <p style="margin:12px 0 0;font-size:15px;color:var(--ink-soft)">Quarterly and half-yearly are two ways to pay; choose one. The payment schedule PDF shows the full amount for each class. The office confirms the final amount when you apply.</p>
+        <p style="margin:12px 0 0;font-size:15px;color:var(--ink-soft)">The first payment includes the admission and examination fees. The year total includes the CBSE fee but not the bus fee. The office confirms the final amount when you apply.</p>
         <h3 class="font-display text-3xl text-ink" style="margin:56px 0 8px">School bus, by village</h3>
         <p class="text-ink-soft" style="font-size:16px;margin-bottom:20px">Monthly fee, added to the school fee for children who use the bus.</p>
         <ul class="fee-vils"><li class="fee-vil"><span>Banganga</span><b>₹ 900</b></li><li class="fee-vil"><span>Barnawa</span><b>₹ 700</b></li><li class="fee-vil"><span>Begmabad</span><b>₹ 800</b></li><li class="fee-vil"><span>Bijwara</span><b>₹ 700</b></li><li class="fee-vil"><span>Binauli</span><b>₹ 600</b></li><li class="fee-vil"><span>Chichita</span><b>₹ 1,000</b></li><li class="fee-vil"><span>Dadri</span><b>₹ 550</b></li><li class="fee-vil"><span>Darkavda</span><b>₹ 600</b></li><li class="fee-vil"><span>Galehta</span><b>₹ 700</b></li><li class="fee-vil"><span>Garhi Dulla</span><b>₹ 600</b></li><li class="fee-vil"><span>Harra</span><b>₹ 900</b></li><li class="fee-vil"><span>Jiwana</span><b>₹ 550</b></li><li class="fee-vil"><span>Johri</span><b>₹ 600</b></li><li class="fee-vil"><span>Khabrana</span><b>₹ 900</b></li><li class="fee-vil"><span>Khiwai</span><b>₹ 900</b></li><li class="fee-vil"><span>Makhar</span><b>₹ 650</b></li><li class="fee-vil"><span>Mangrale</span><b>₹ 800</b></li><li class="fee-vil"><span>Mukhimpura</span><b>₹ 600</b></li><li class="fee-vil"><span>Pichokhra</span><b>₹ 600</b></li><li class="fee-vil"><span>Ranchhar</span><b>₹ 700</b></li><li class="fee-vil"><span>Shekhpura</span><b>₹ 600</b></li><li class="fee-vil"><span>Sirsali</span><b>₹ 700</b></li><li class="fee-vil"><span>Sirsali Garh</span><b>₹ 700</b></li></ul>
@@ -17583,6 +17584,24 @@ function academicYearOptions(){
  return years.sort((a,b)=>b.localeCompare(a));
 }
 
+// Payment plans from 2027-28: Quarterly (Apr, Jul, Oct, Jan) or Half-yearly (Apr, Oct).
+// Admission + exam fees are paid with the first payment; the CBSE fee (Classes 9-12) at CBSE registration.
+// Both plans add up to the same yearly total. The bus fee (by village) is added on top.
+const PAY_PLANS_FROM = '2027-28';
+const PAY_PLAN_MONTHS = { quarterly: ['April', 'July', 'October', 'January'], halfYearly: ['April', 'October'] };
+function _feePayPlans(plan){
+ if (!plan || String(plan.session || '') < PAY_PLANS_FROM) return null;
+ const amt = h => (plan.items || []).filter(i => i.head === h).reduce((a, i) => a + (parseInt(i.amount) || 0), 0);
+ const tuition = amt('Tuition Fee'), monthly = parseInt(plan.monthlyFee) || Math.round(tuition / 12);
+ if (!monthly) return null;
+ const upfront = amt('Admission Fee') + amt('Exam Fee'), cbse = amt('CBSE Fee');
+ const other = planTotal(plan) - (parseInt(plan.transport) || 0) - tuition - upfront - cbse; // any other head, paid with the first payment
+ const first = upfront + other;
+ return { monthly, upfront: first, cbse, tuition,
+  quarterly: { first: first + monthly * 3, rest: monthly * 3, months: PAY_PLAN_MONTHS.quarterly },
+  halfYearly: { first: first + monthly * 6, rest: monthly * 6, months: PAY_PLAN_MONTHS.halfYearly },
+  total: first + monthly * 12 + cbse };
+}
 // Compute total annual fee from a plan
 function planTotal(plan){
  if (!plan) return 0;
@@ -17682,12 +17701,37 @@ function renderFeeStructureTab(){
      ${plan ? `
       <div class="text-xl font-bold text-emerald-800 mt-1">Rs.${total.toLocaleString('en-IN')}</div>
       <div class="text-xs text-gray-600 mt-1">${(plan.items||[]).map(i => `${i.head}: Rs.${(parseInt(i.amount)||0).toLocaleString('en-IN')}`).join(' · ')}</div>
+      ${(pp => pp ? `<div class="text-xs mt-1.5 pt-1.5 border-t border-emerald-200 text-gray-700 leading-relaxed">
+       <div><b>Quarterly:</b> Rs.${pp.quarterly.first.toLocaleString('en-IN')}, then Rs.${pp.quarterly.rest.toLocaleString('en-IN')} × 3</div>
+       <div><b>Half-yearly:</b> Rs.${pp.halfYearly.first.toLocaleString('en-IN')}, then Rs.${pp.halfYearly.rest.toLocaleString('en-IN')}</div>
+       ${pp.cbse ? `<div class="text-violet-700">CBSE fee Rs.${pp.cbse.toLocaleString('en-IN')} at CBSE registration</div>` : ''}
+      </div>` : '')(_feePayPlans(plan))}
       ${plan.transport ? `<div class="text-xs text-blue-700 mt-0.5">Transport: Rs.${(parseInt(plan.transport)||0).toLocaleString('en-IN')}/mo</div>` : ''}
      ` : `<div class="text-xs text-gray-400 mt-2">No plan set</div>
       <button class="addFeeStructBtn text-emerald-600 hover:text-emerald-800 text-xs mt-1 font-medium" data-class="${cls}"><i class="fas fa-plus mr-1"></i>Set fees</button>`}
     </div>`;
    }).join('')}
   </div>
+
+  ${(() => {
+   const rows = classes.map(cls => [cls, _feePayPlans(sessionPlan(cls))]).filter(r => r[1]);
+   if (!rows.length) return '';
+   const r = n => 'Rs.' + n.toLocaleString('en-IN');
+   return `<h3 class="font-semibold mb-1 text-sm"><i class="fas fa-calendar-days text-indigo-600 mr-1"></i>Payment plans — ${session}</h3>
+   <p class="text-xs text-gray-500 mb-2">Parents choose one plan. Admission and exam fees are paid with the first payment; the CBSE fee at CBSE registration. Both plans add up to the same yearly total. Bus fee (by village) is extra.</p>
+   <div class="overflow-x-auto mb-6"><table class="text-sm border w-full">
+    <thead class="bg-indigo-50"><tr>
+     <th class="text-left p-2" rowspan="2">Class</th><th class="text-right p-2" rowspan="2">Monthly fee</th>
+     <th class="text-center p-2 border-l" colspan="2">Quarterly</th><th class="text-center p-2 border-l" colspan="2">Half-yearly</th>
+     <th class="text-right p-2 border-l" rowspan="2">CBSE fee<br><span class="font-normal text-xs">at registration</span></th><th class="text-right p-2" rowspan="2">Year total</th></tr>
+     <tr class="text-xs"><th class="text-right p-2 border-l">April</th><th class="text-right p-2">July, Oct, Jan (each)</th><th class="text-right p-2 border-l">April</th><th class="text-right p-2">October</th></tr></thead>
+    <tbody>${rows.map(([cls, pp]) => `<tr class="border-t">
+     <td class="p-2 font-semibold">Class ${cls}</td><td class="text-right p-2">${r(pp.monthly)}</td>
+     <td class="text-right p-2 border-l font-semibold">${r(pp.quarterly.first)}</td><td class="text-right p-2">${r(pp.quarterly.rest)}</td>
+     <td class="text-right p-2 border-l font-semibold">${r(pp.halfYearly.first)}</td><td class="text-right p-2">${r(pp.halfYearly.rest)}</td>
+     <td class="text-right p-2 border-l">${pp.cbse ? r(pp.cbse) : '<span class="text-gray-300">—</span>'}</td><td class="text-right p-2 font-bold text-emerald-800">${r(pp.total)}</td></tr>`).join('')}</tbody>
+   </table></div>`;
+  })()}
 
   <!-- Detailed table for classes that have plans -->
   ${plans.length > 0 ? `
