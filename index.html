@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-01.36">
+<meta name="mdbv-build" content="2026-12-03.37">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -30057,14 +30057,18 @@ const CASH = {
  },
  OTHER_CHIPS: ['ID cards', 'Uniform', 'Books', 'Transport', 'Exam fee'],
  SHORT_CHIPS: ['Spent at school (petty cash)', 'Kept for change', 'Rest will be deposited tomorrow'],
- openRecord(prefAmount){
+ openRecord(prefAmount, editId){
   if (!this.canRecord()) { alert('Only the office, principal or owner can record bank deposits.'); return; }
+  const ed = editId ? (get('expenses') || []).find(e => String(e.id) === String(editId) && !e._deleted && Array.isArray(e.depositFor)) : null;
+  if (editId && !ed) { alert('This deposit could not be found. It may have been deleted.'); return; }
   const s = this.status(), bank = (typeof _mainBank === 'function' && _mainBank()) || (get('bankAccounts') || [])[0];
   if (!bank) { alert('No bank account is set up in the portal yet. Please ask the owner to add the school account.'); return; }
   const choices = s.pending.map(([k, v]) => ({ k, cash: v.cash }));
   if (s.todayCash > 0 && !s.todayCovered) choices.push({ k: s.today, cash: s.todayCash, today: true });
-  const sel = new Set(choices.length ? [choices[0].k] : []);
-  const st = { amount: prefAmount ? String(prefAmount) : '', amountTouched: !!prefAmount, slipDate: '', note: '', file: null, preview: '', extra: [] };
+  const sel = new Set(ed ? ed.depositFor.map(String) : choices.length ? [choices[0].k] : []);
+  const st = ed ? { amount: String(ed.amount || ''), amountTouched: true, slipDate: String(ed.date || '').slice(0, 10), note: ed.otherNote || ed.shortNote || '', file: null, preview: ed.slip || '', keepSlip: ed.slip || '', extra: [] }
+   : { amount: prefAmount ? String(prefAmount) : '', amountTouched: !!prefAmount, slipDate: '', note: '', file: null, preview: '', extra: [] };
+  const otherDeps = k => (s.cov.get(k) || []).filter(d => !ed || d.id !== ed.id);
   const m = this._modal('cashRecordModal');
   const feeOf = k => (s.fee.get(k) || { cash: 0 }).cash;
   const draw = () => {
@@ -30076,8 +30080,8 @@ const CASH = {
      <span class="block font-semibold">${sel.has(c.k) ? '☑' : '☐'} ${c.today ? 'Today' : fmtDate(c.k)}</span><span class="block text-xs text-gray-600">fee cash ${this.inr(c.cash)}</span></button>`;
    const extraDays = days.filter(k => !choices.some(c => c.k === k));
    m.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:520px;width:100%;padding:16px" onclick="event.stopPropagation()">
-    <div class="flex justify-between items-center mb-1"><h3 class="text-lg font-bold"><i class="fas fa-building-columns mr-1" style="color:#7a1e2e"></i>Record bank deposit</h3><button class="text-2xl px-2 leading-none" data-x>&times;</button></div>
-    <p class="text-xs text-gray-500 mb-3">One entry per deposit slip. The owner gets an alert with the slip.</p>
+    <div class="flex justify-between items-center mb-1"><h3 class="text-lg font-bold"><i class="fas fa-${ed ? 'pen' : 'building-columns'} mr-1" style="color:#7a1e2e"></i>${ed ? 'Edit bank deposit' : 'Record bank deposit'}</h3><button class="text-2xl px-2 leading-none" data-x>&times;</button></div>
+    <p class="text-xs text-gray-500 mb-3">${ed ? `Recorded by ${escapeHTML(ed.by || '—')}${ed.recordedAt ? ' on ' + fmtDate(String(ed.recordedAt).slice(0, 10)) : ''}. Fix any mistake below; the owner can see what was changed.` : 'One entry per deposit slip. The owner gets an alert with the slip.'}</p>
     <div class="text-xs font-bold uppercase tracking-wide text-gray-500 mb-1.5">1. Cash of which day?</div>
     <div class="flex flex-wrap gap-2 mb-1">${choices.map(chip).join('')}${extraDays.map(k => chip({ k, cash: feeOf(k) })).join('')}</div>
     <label class="text-xs text-gray-600 block mb-3">Another day: <input type="date" id="cr_add" max="${s.today}" class="border rounded px-2 py-1 text-sm ml-1"></label>
@@ -30091,21 +30095,26 @@ const CASH = {
     <div class="text-xs font-bold uppercase tracking-wide text-gray-500 mb-1.5 mt-3">3. Photo of the slip</div>
     <label class="flex items-center gap-3 p-3 rounded-xl border-2 border-dashed cursor-pointer ${st.preview ? 'border-emerald-300 bg-emerald-50' : 'border-gray-300'}">
      ${st.preview ? `<img src="${st.preview}" class="w-16 h-16 object-cover rounded-lg border">` : '<span class="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 text-xl"><i class="fas fa-camera"></i></span>'}
-     <span class="text-sm">${st.preview ? '<b>Slip photo added ✓</b><span class="block text-xs text-gray-500">Tap to change</span>' : '<b>Take or choose the slip photo</b><span class="block text-xs text-gray-500">the same photo you send on WhatsApp</span>'}</span>
+     <span class="text-sm">${st.preview ? `<b>${st.file ? 'New slip photo ✓' : 'Slip photo added ✓'}</b><span class="block text-xs text-gray-500">Tap to change${ed ? ' (for a wrong photo, choose the right one)' : ''}</span>` : '<b>Take or choose the slip photo</b><span class="block text-xs text-gray-500">the same photo you send on WhatsApp</span>'}</span>
      <input id="cr_file" type="file" accept="image/*" class="hidden"></label>
-    <div class="flex justify-end gap-2 mt-4"><button data-x class="px-4 py-2 rounded-lg bg-gray-200 text-sm">Cancel</button><button id="cr_save" class="px-5 py-2 rounded-lg text-white font-semibold" style="background:#7a1e2e">Save deposit</button></div></div>`;
+    ${st.preview ? `<button type="button" id="cr_rmphoto" class="text-xs text-rose-700 underline mt-1">Remove this photo</button>` : ''}
+    <div class="flex flex-wrap justify-between items-center gap-2 mt-4">
+     <div>${ed ? `<button id="cr_del" class="px-3 py-2 rounded-lg text-sm font-medium text-rose-700 bg-rose-50 border border-rose-200"><i class="fas fa-trash mr-1"></i>Delete deposit</button>` : ''}</div>
+     <div class="flex gap-2"><button data-x class="px-4 py-2 rounded-lg bg-gray-200 text-sm">Cancel</button><button id="cr_save" class="px-5 py-2 rounded-lg text-white font-semibold" style="background:#7a1e2e">${ed ? 'Save changes' : 'Save deposit'}</button></div></div></div>`;
    m.querySelectorAll('[data-x]').forEach(b => b.onclick = () => m.remove());
    m.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { const k = b.dataset.day; sel.has(k) ? sel.delete(k) : sel.add(k); st.slipDate = ''; draw(); });
-   m.querySelector('#cr_add').onchange = e => { const v = e.target.value; if (!v) return; if (s.cov.has(v) && !confirm(`A deposit slip is already recorded for the cash of ${fmtDate(v)}. Add this one for the same day too?`)) return; sel.add(v); st.slipDate = ''; draw(); };
+   m.querySelector('#cr_add').onchange = e => { const v = e.target.value; if (!v) return; if (otherDeps(v).length && !confirm(`A deposit slip is already recorded for the cash of ${fmtDate(v)}. Add this one for the same day too?`)) return; sel.add(v); st.slipDate = ''; draw(); };
    const ai = m.querySelector('#cr_amt'); ai.oninput = () => { st.amount = ai.value.replace(/[^\d.]/g, ''); st.amountTouched = true; const d2 = Math.round((Number(st.amount) || 0) - fee); m.querySelector('#cr_diff').innerHTML = this._diffBox(d2, st); bindDiff(); };
    m.querySelector('#cr_date').onchange = e => { st.slipDate = e.target.value; };
    m.querySelector('#cr_file').onchange = e => { const f = e.target.files[0]; if (!f) return; st.file = f; const r = new FileReader(); r.onload = () => { st.preview = r.result; draw(); }; r.readAsDataURL(f); };
+   const rp = m.querySelector('#cr_rmphoto'); if (rp) rp.onclick = () => { st.file = null; st.preview = ''; st.keepSlip = ''; draw(); };
+   const dl = m.querySelector('#cr_del'); if (dl) dl.onclick = () => this._delete(ed, m);
    const bindDiff = () => {
     const ni = m.querySelector('#cr_note'); if (ni) ni.oninput = () => { st.note = ni.value; };
     m.querySelectorAll('[data-why]').forEach(b => b.onclick = () => { st.note = b.dataset.why; const n = m.querySelector('#cr_note'); if (n) n.value = st.note; });
    };
    bindDiff();
-   m.querySelector('#cr_save').onclick = () => this._save({ days, fee, amt: Number(st.amount) || 0, date: st.slipDate || s.today, note: (st.note || '').trim(), file: st.file, bank, btn: m.querySelector('#cr_save'), m });
+   m.querySelector('#cr_save').onclick = () => this._save({ days, fee, amt: Number(st.amount) || 0, date: st.slipDate || s.today, note: (st.note || '').trim(), file: st.file, bank, btn: m.querySelector('#cr_save'), m, ed, keepSlip: st.keepSlip || '' });
   };
   draw();
  },
@@ -30117,14 +30126,14 @@ const CASH = {
    <div class="flex flex-wrap gap-1.5 mb-1.5">${chips.map(c => `<button data-why="${escapeHTML(c)}" class="text-xs px-2.5 py-1 rounded-full bg-white border">${escapeHTML(c)}</button>`).join('')}</div>
    <input id="cr_note" maxlength="120" value="${escapeHTML(st.note || '')}" placeholder="${more ? 'e.g. ID cards ₹1,500 + uniform ₹500' : 'e.g. ₹500 paid for diesel'}" class="w-full border rounded px-2 py-1.5 text-sm"></div>`;
  },
- async _save({ days, fee, amt, date, note, file, bank, btn, m }){
+ async _save({ days, fee, amt, date, note, file, bank, btn, m, ed, keepSlip }){
   if (!days.length) { alert('Tick the day whose cash this slip is for.'); return; }
   if (!(amt > 0)) { alert('Enter the amount written on the slip.'); return; }
   const diff = Math.round(amt - fee);
   if (diff && !note) { alert(diff > 0 ? 'Please write what the extra money is (for example ID cards).' : 'Please write why less was deposited.'); m.querySelector('#cr_note')?.focus(); return; }
-  if (!file && !confirm('Save without the slip photo? The owner will see "No slip photo".')) return;
+  if (!file && !keepSlip && !confirm('Save without the slip photo? The owner will see "No slip photo".')) return;
   btn.disabled = true; btn.textContent = 'Saving…';
-  let slip = '';
+  let slip = file ? '' : (keepSlip || '');
   try {
    if (file) {
     let f = file;
@@ -30133,8 +30142,10 @@ const CASH = {
     else slip = await new Promise(res => compressImageFile(f, url => res(url || ''), 1000, 0.7));
    }
   } catch (e) {
-   if (!confirm('The slip photo could not be uploaded (' + (e.message || e) + ').\n\nSave the deposit without the photo?')) { btn.disabled = false; btn.textContent = 'Save deposit'; return; }
+   if (!confirm('The slip photo could not be uploaded (' + (e.message || e) + ').\n\n' + (ed ? 'Save the other changes and keep the old photo?' : 'Save the deposit without the photo?'))) { btn.disabled = false; btn.textContent = ed ? 'Save changes' : 'Save deposit'; return; }
+   if (ed) slip = keepSlip || '';
   }
+  if (ed) { this._saveEdit(ed, { days, fee, amt, date, note, diff, slip }); m.remove(); return; }
   const banks = get('bankAccounts'), bi = banks.findIndex(b => String(b.id) === String(bank.id));
   if (bi > -1 && typeof _bankCounts === 'function' && _bankCounts(banks[bi], date)) { banks[bi].balance = (banks[bi].balance || 0) + amt; set('bankAccounts', banks); }
   const id = Date.now();
@@ -30145,6 +30156,49 @@ const CASH = {
    slip, by: currentUser.name, byRole: currentUser.role, recordedAt: new Date().toISOString() });
   set('expenses', exp);
   m.remove(); showToast('Deposit recorded ✓ — the owner will get the slip');
+  if (typeof renderApp === 'function') renderApp();
+ },
+ // the bank's mirror line for a deposit (saved with id = deposit id − 1)
+ _mirror(bt, e){ return bt.findIndex(b => b.source === 'cashmove' && (b.id === e.id - 1 || (String(b.date) === String(e.date) && Number(b.amount) === Number(e.amount) && /^Cash deposit/.test(b.description || '')))); },
+ // move the stored bank balance from the old amount/date to the new one
+ _rebalance(accId, oldAmt, oldDate, newAmt, newDate){
+  const banks = get('bankAccounts'), bi = banks.findIndex(b => String(b.id) === String(accId)); if (bi < 0) return;
+  const c = typeof _bankCounts === 'function' ? _bankCounts : () => true;
+  const d = (newAmt && c(banks[bi], newDate) ? newAmt : 0) - (oldAmt && c(banks[bi], oldDate) ? oldAmt : 0);
+  if (d) { banks[bi].balance = (banks[bi].balance || 0) + d; set('bankAccounts', banks); }
+ },
+ _saveEdit(ed, { days, fee, amt, date, note, diff, slip }){
+  const exp = get('expenses'), e = exp.find(x => x.id === ed.id); if (!e) { alert('This deposit could not be found.'); return; }
+  const before = JSON.parse(JSON.stringify(e));
+  const bt = get('bankTransactions'), mi = this._mirror(bt, e), accId = mi > -1 ? bt[mi].accountId : (_mainBank() || {}).id;
+  this._rebalance(accId, Number(e.amount) || 0, e.date, amt, date);
+  const desc = 'Cash deposit to bank — cash of ' + days.map(fmtDate).join(', ');
+  if (mi > -1) { Object.assign(bt[mi], { amount: amt, date, description: 'Cash deposit — cash of ' + days.map(fmtDate).join(', ') }); set('bankTransactions', bt); }
+  const changes = [];
+  if (Number(before.amount) !== amt) changes.push(`amount ${this.inr(before.amount)} → ${this.inr(amt)}`);
+  if (String(before.date) !== String(date)) changes.push(`date ${fmtDate(before.date)} → ${fmtDate(date)}`);
+  if (before.depositFor.join() !== days.join()) changes.push('days of cash');
+  if ((before.slip || '') !== (slip || '')) changes.push(slip ? (before.slip ? 'slip photo replaced' : 'slip photo added') : 'slip photo removed');
+  if ((before.otherNote || before.shortNote || '') !== (diff ? note : '')) changes.push('note');
+  Object.assign(e, { date, amount: amt, description: desc, depositFor: days, feeCash: Math.round(fee), other: diff > 0 ? diff : 0, otherNote: diff > 0 ? note : '', short: diff < 0 ? -diff : 0, shortNote: diff < 0 ? note : '', slip,
+   editedBy: currentUser.name, editedAt: new Date().toISOString(),
+   editLog: [...(e.editLog || []), { at: new Date().toISOString(), by: currentUser.name, changes: changes.join(', ') || 'no change', was: { amount: before.amount, date: before.date, depositFor: before.depositFor, slip: before.slip || '' } }].slice(-20) });
+  set('expenses', exp);
+  try { _logAccountingChange('edit', 'expense', before, e, 'Bank deposit slip corrected: ' + (changes.join(', ') || 'no change')); } catch (er) { console.warn(er); }
+  showToast(changes.length ? 'Deposit updated ✓ (' + changes.join(', ') + ')' : 'Nothing was changed');
+  this.openList();
+  if (typeof renderApp === 'function') renderApp();
+ },
+ _delete(ed, m){
+  if (!ed) return;
+  if (!confirm(`Delete this deposit of ${this.inr(ed.amount)} (cash of ${ed.depositFor.map(fmtDate).join(', ')})?\n\nThose days will show "Slip not recorded" again. It goes to the Recycle Bin, and the owner can see who deleted it.`)) return;
+  const bt = get('bankTransactions'), mi = this._mirror(bt, ed);
+  this._rebalance(mi > -1 ? bt[mi].accountId : (_mainBank() || {}).id, Number(ed.amount) || 0, ed.date, 0, ed.date);
+  if (mi > -1) { bt.splice(mi, 1); set('bankTransactions', bt); }
+  if (typeof _softDeleteFromTable === 'function') _softDeleteFromTable('expenses', ed.id, 'expense');
+  else { const exp = get('expenses'), e = exp.find(x => x.id === ed.id); if (e) { e._deleted = true; e._deletedAt = new Date().toISOString(); e._deletedBy = currentUser.name; set('expenses', exp); } }
+  m.remove(); showToast('Deposit deleted');
+  this.openList();
   if (typeof renderApp === 'function') renderApp();
  },
  openList(){
@@ -30161,11 +30215,12 @@ const CASH = {
    return `<div class="flex gap-3 p-3 border rounded-xl mb-2 bg-white">
      ${d.slip ? `<a href="${escapeHTML(d.slip)}" target="_blank" rel="noopener" class="flex-shrink-0"><img src="${escapeHTML(d.slip)}" alt="slip" class="w-16 h-20 object-cover rounded-lg border"></a>` : '<div class="w-16 h-20 rounded-lg bg-gray-100 flex items-center justify-center text-[10px] text-gray-500 text-center flex-shrink-0">no slip photo</div>'}
      <div class="min-w-0 flex-1 text-sm">
-      <div class="flex justify-between gap-2"><b class="text-base">${this.inr(d.amount)}</b><span class="text-xs text-gray-500">${fmtDate(d.date)}</span></div>
+      <div class="flex justify-between gap-2"><b class="text-base">${this.inr(d.amount)}</b><span class="text-xs text-gray-500 flex items-center gap-2">${fmtDate(d.date)}${this.canRecord() ? `<button data-cash-edit="${d.id}" class="px-2 py-0.5 rounded-md border text-[11px] font-semibold text-gray-700 bg-white"><i class="fas fa-pen mr-0.5"></i>Edit</button>` : ''}</span></div>
       <div class="text-xs text-gray-600">Cash of ${d.depositFor.map(fmtDate).join(', ')} · fee cash ${this.inr(d.feeCash)} · by ${escapeHTML(d.by || '—')}</div>
       ${d.other ? `<div class="text-xs text-sky-800 mt-0.5">➕ ${this.inr(d.other)} other — ${escapeHTML(d.otherNote || '')}</div>` : ''}
       ${d.short ? `<div class="text-xs text-amber-800 mt-0.5">➖ ${this.inr(d.short)} less — ${escapeHTML(d.shortNote || '')}</div>` : ''}
       ${Math.abs(unexpl) >= 1 ? `<div class="text-xs text-rose-700 font-semibold mt-0.5">⚠️ ${this.inr(Math.abs(unexpl))} not explained</div>` : `<div class="text-xs text-emerald-700 mt-0.5">✅ ${diff ? 'explained' : 'matches'}</div>`}
+      ${d.editedAt ? `<div class="text-[11px] text-gray-500 mt-0.5"><i class="fas fa-pen mr-0.5"></i>Edited by ${escapeHTML(d.editedBy || '?')} on ${fmtDate(String(d.editedAt).slice(0, 10))}${(d.editLog || []).length ? ': ' + escapeHTML(d.editLog[d.editLog.length - 1].changes || '') : ''}</div>` : ''}
      </div></div>`;
   };
   m.innerHTML = `<div style="background:#f8fafc;border-radius:16px;max-width:560px;width:100%;padding:16px" onclick="event.stopPropagation()">
@@ -30178,6 +30233,7 @@ const CASH = {
    <div class="text-right mt-3"><button data-x class="px-4 py-2 rounded-lg bg-gray-200 text-sm">Close</button></div></div>`;
   m.querySelectorAll('[data-x]').forEach(b => b.onclick = () => m.remove());
   m.querySelectorAll('[data-cash="record"]').forEach(b => b.onclick = () => { m.remove(); this.openRecord(); });
+  m.querySelectorAll('[data-cash-edit]').forEach(b => b.onclick = ev => { ev.stopPropagation(); m.remove(); this.openRecord(null, b.dataset.cashEdit); });
  }
 };
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cash]'); if (!b) return; e.preventDefault();
