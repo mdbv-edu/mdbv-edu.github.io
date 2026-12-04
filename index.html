@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-03.37">
+<meta name="mdbv-build" content="2026-12-04.38">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5627,14 +5627,21 @@ async function applyStudentPatch(patch, progressCb){
   const exps = get('expenses');
   const pays = getSalaryPayments();
   let paysChanged = false, added = 0, dup = 0;
+  const sameDay = [];
   (patch.expenses || []).forEach((x, k) => {
    const same = exps.some(e => !e._deleted && ((x.importKey && e.importKey === x.importKey) ||
      (x.chequeNo && String(e.chequeNo || '') === String(x.chequeNo) && Number(e.amount) === Number(x.amount))));
    if (same) { dup++; return; }
-   exps.push(Object.assign({ id: Date.now() + 5000 + k * 3, createdAt: new Date().toISOString(),
-    createdBy: (currentUser && currentUser.name) || 'Import' }, x));
+   // a payment the office may already have typed in by hand: same day, same amount → leave it out and say so
+   const hand = x.skipIfSameDayAmount && exps.find(e => !e._deleted && String(e.date || '').slice(0, 10) === String(x.date) && Number(e.amount) === Number(x.amount));
+   if (hand) { dup++; sameDay.push(`${x.vendor || x.description} ${x.date} Rs ${Number(x.amount).toLocaleString('en-IN')} — already recorded as "${hand.vendor || hand.description || ''}"`); return; }
+   const rec = Object.assign({ id: Date.now() + 5000 + k * 3, createdAt: new Date().toISOString(),
+    createdBy: (currentUser && currentUser.name) || 'Import' }, x);
+   delete rec.skipIfSameDayAmount;
+   exps.push(rec);
    added++;
   });
+  sameDay.forEach(t => report.skipped.push('Not added (already in the Ledger): ' + t));
   if ((patch.expenses || []).length) report.applied.push(`${added} payment(s) recorded` + (dup ? ` (${dup} already recorded — skipped)` : ''));
   const inr = v => 'Rs ' + (Number(v) || 0).toLocaleString('en-IN');
   (patch.expenseUpdates || []).forEach(u => {
