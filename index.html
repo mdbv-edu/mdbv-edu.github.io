@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-05.39">
+<meta name="mdbv-build" content="2026-12-05.40">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -9575,6 +9575,7 @@ function renderEnquiriesTab(){
 function attachEnquiriesTabEvents(){
  const refresh = () => {
   if (isOwnerLevel()) renderApp();
+  else if (currentUser && currentUser.role === 'principal' && document.getElementById('principalTabContent')) refreshPrincipalTabContent();
   else refreshAdminTabContent();
  };
  const teachers = () => sortStaffByName(getActiveTeachers().filter(t => (t.staffType || 'Teaching') !== 'Non-Teaching'));
@@ -9592,7 +9593,7 @@ function attachEnquiriesTabEvents(){
  document.getElementById('enqVillageFilter')?.addEventListener('change', e => setF('village', e.target.value));
  document.getElementById('enqTeacherFilter')?.addEventListener('change', e => setF('teacher', e.target.value));
  document.getElementById('enqStageFilter')?.addEventListener('change', e => setF('stage', e.target.value));
- document.querySelectorAll('.enqTeacherBtn').forEach(b => b.addEventListener('click', () => { _enqFilter.teacher = b.dataset.t; _enqFilter.src = 'visit'; refresh(); }));
+ document.querySelectorAll('.enqTeacherBtn').forEach(b => b.addEventListener('click', () => { _enqFilter = { src: 'visit', village: '', teacher: b.dataset.t, stage: '', q: '' }; refresh(); }));
  const q = document.getElementById('enqSearch');
  if (q) { let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { _enqFilter.q = q.value; refresh(); setTimeout(() => { const n = document.getElementById('enqSearch'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 0); }, 350); }); }
 
@@ -10451,7 +10452,7 @@ const PRINCIPAL_TAB_INFO = {
  notices:{label:'Notice Board', icon:'thumbtack', color:'#ea580c', action:'Manage Notices', desc:'Post announcements to students, parents, teachers or the whole school.'},
  broadcast:{label:'Broadcast', icon:'bullhorn', color:'#d97706', action:'Send Broadcast', desc:'Send a message to a whole class or the entire school at once.'},
  whatsapp:{label:'WhatsApp Centre', icon:'comments', color:'#059669', action:'Open WhatsApp', desc:'Parents\' messages to the school number, the bot\'s replies, and sending fee reminders, absence alerts, results and notices.'},
- enquiries:{label:'Admissions', icon:'inbox', color:'#4f46e5', action:'View prospects', desc:'Village-visit prospects and admission enquiries from the website or office.'},
+ enquiries:{label:'Admissions & prospects', icon:'user-plus', color:'#4f46e5', action:'Open Admissions', desc:'Village-visit prospects and admission enquiries from the website or office.'},
  compliance:{label:'Compliance', icon:'shield-halved', color:'#059669', action:'Manage Compliance', desc:'Licences, certificates and statutory documents with expiry alerts.'},
  forms:{label:'Forms', icon:'file-signature', color:'#0f766e', action:'Open Forms', desc:'Printable forms for parents and staff, such as the photo consent form.'},
  documents:{label:'Documents', icon:'folder-open', color:'#7c3aed', action:'Open Documents', desc:'School document store — policies, circulars and records.'},
@@ -10511,7 +10512,7 @@ function renderPrincipalPanel(){
   {id:'feereminders',label:'Fee Reminders',icon:'bell'},
   {id:'notices',label:'Notice Board',icon:'thumbtack'},
   {id:'broadcast',label:'Broadcast',icon:'bullhorn'},
-  {id:'enquiries',label:'Admissions',icon:'inbox'},
+  {id:'enquiries',label:'Admissions & prospects',icon:'user-plus'},
   {id:'whatsapp',label:'WhatsApp',icon:'comments'},
   {id:'compliance',label:'Compliance',icon:'shield-halved'},
   {id:'documents',label:'Documents',icon:'folder-open'},
