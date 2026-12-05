@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-04.38">
+<meta name="mdbv-build" content="2026-12-05.39">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5619,6 +5619,18 @@ async function applyStudentPatch(patch, progressCb){
   saveSalaryPayments(pays);
   report.applied.push(`${added} salary payment(s) recorded in Expenses/Salary` + (dup ? ` (${dup} already recorded earlier — skipped)` : ''));
  }
+ // 4b) Admission prospects from village visit registers (skips any already imported)
+ if (Array.isArray(patch.enquiries) && patch.enquiries.length) {
+  say('Adding admission prospects…');
+  const enq = getEnquiries(); let added = 0, dup = 0;
+  patch.enquiries.forEach((x, k) => {
+   if (x.importKey && enq.some(e => e.importKey === x.importKey)) { dup++; return; }
+   enq.push(Object.assign({ id: Date.now() + 7000 + k, date: new Date().toISOString(), stage: 'new', sent: true, addedBy: (currentUser && currentUser.name) || 'Import' }, x));
+   added++;
+  });
+  saveEnquiries(enq);
+  report.applied.push(`${added} admission prospect(s) added` + (dup ? ` (${dup} already there — skipped)` : ''));
+ }
  // 5) Other payments (e.g. from the school cheque book), and corrections to payments already recorded.
  //    A correction names the entries it expects (how many, what total); if the site holds something
  //    different it is left alone and reported, so a prepared file can never change the wrong rows.
@@ -5883,6 +5895,19 @@ function renderOwnerDashboard(){
   </div>`;
  }
 
+ // Admissions: village-visit prospects and enquiries
+ if (ownerView === 'enquiries') {
+  return `<div class="p-4 md:p-6 mx-auto portal-wide">
+   <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+    <div>
+     <button id="ownerBackBtn" class="text-gray-600 hover:text-gray-900 text-sm mb-1"><i class="fas fa-arrow-left mr-1"></i>Back to Dashboard</button>
+     <h1 class="text-xl md:text-2xl font-bold"><i class="fas fa-crown text-amber-500 mr-2"></i>Owner · Admissions</h1>
+     <p class="text-gray-600 text-xs">${currentUser.name}</p>
+    </div>
+   </div>
+   ${renderEnquiriesTab()}
+  </div>`;
+ }
  // Notice board management sub-view
  if (ownerView === 'notices') {
   return `<div class="p-4 md:p-6 mx-auto portal-wide">
@@ -6388,7 +6413,7 @@ function renderAdminPanel(){
   {id:'notices',label:'Notice Board',icon:'thumbtack'},
   {id:'feestructure',label:'Fee Structure',icon:'indian-rupee-sign'},
   {id:'reportcards',label:'Report Cards',icon:'file-lines'},
-  {id:'enquiries',label:'Admissions',icon:'user-plus'},
+  {id:'enquiries',label:'Admissions & prospects',icon:'user-plus'},
   {id:'broadcast',label:'Broadcast',icon:'bullhorn'},
   {id:'whatsapp',label:'WhatsApp',icon:'comments'},
   {id:'gallery',label:'Gallery',icon:'images'},
@@ -9375,58 +9400,118 @@ const ENQUIRY_STAGES = [
  { id: 'closed',    label: 'Closed',    color: 'gray' }
 ];
 
-function renderEnquiriesTab(){
- const enquiries = getEnquiries().sort((a,b) => (b.date||'').localeCompare(a.date||''));
- const stageCount = id => enquiries.filter(e => (e.stage || 'new') === id).length;
+// ----- door-to-door visits ("convincing") -----
+// A visit record is one child: who (child, father, phone, class), where (village, date) and who brought the name
+// (team = teachers, withStaff = driver/other staff). Website and office enquiries keep their old shape.
+function _enqIsVisit(e){ return e && e.source === 'visit'; }
+function _enqPhone10(p){ return String(p || '').replace(/\D/g, '').slice(-10); }
+function _enqPhoneOk(p){ return /^[6-9]\d{9}$/.test(String(p || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')); }
+function _enqClassLabel(c){ c = String(c || ''); return /^\d+$/.test(c) ? 'Class ' + c : c; }
+let _enqFilter = { src: '', village: '', teacher: '', stage: '', q: '' };
+function _enqFamilyKey(e){ const p = _enqPhone10(e.phone); return p.length === 10 ? 'p' + p : 'f' + String(e.fatherName || '').trim().toLowerCase() + '|' + String(e.village || '').trim().toLowerCase() + '|' + (e.visitDate || ''); }
+// parents' numbers already at MDBV: a prospect on one of them is a sibling of a current student
+function _enqStudentPhones(){
+ const m = new Map();
+ getStudents().filter(s => !s.archived).forEach(s => [s.parentPhone, s.alternatePhone].forEach(p => { const d = _enqPhone10(p); if (d.length === 10 && !m.has(d)) m.set(d, s); }));
+ return m;
+}
+function _enqTeamStats(list){
+ const rows = new Map(), visits = new Map();
+ list.filter(_enqIsVisit).forEach(e => {
+  const vkey = (e.visitDate || '') + '|' + String(e.village || '').toLowerCase();
+  (e.team || []).forEach(n => {
+   const k = String(n).trim(); if (!k) return;
+   if (!rows.has(k)) rows.set(k, { name: k, children: 0, fam: new Set(), visits: new Set(), villages: new Set(), admitted: 0 });
+   const r = rows.get(k); r.children++; r.fam.add(_enqFamilyKey(e)); r.visits.add(vkey); if (e.village) r.villages.add(e.village); if (e.stage === 'admitted') r.admitted++;
+  });
+ });
+ return [...rows.values()].sort((a, b) => b.children - a.children || a.name.localeCompare(b.name));
+}
 
+function renderEnquiriesTab(){
+ const all = getEnquiries().sort((a,b) => (b.visitDate || String(b.date || '').slice(0, 10)).localeCompare(a.visitDate || String(a.date || '').slice(0, 10)) || (b.id || 0) - (a.id || 0));
+ const visits = all.filter(_enqIsVisit), sp = _enqStudentPhones();
+ const f = _enqFilter;
+ const villages = [...new Set(visits.map(e => e.village).filter(Boolean))].sort();
+ const teamNames = [...new Set(visits.flatMap(e => e.team || []))].sort();
+ const famSize = new Map(); visits.forEach(e => { const k = _enqFamilyKey(e); famSize.set(k, (famSize.get(k) || 0) + 1); });
+ const shown = all.filter(e => (!f.src || (f.src === 'visit' ? _enqIsVisit(e) : !_enqIsVisit(e)))
+  && (!f.village || e.village === f.village) && (!f.teacher || (e.team || []).includes(f.teacher)) && (!f.stage || (e.stage || 'new') === f.stage)
+  && (!f.q || [e.name, e.fatherName, e.phone, e.village].join(' ').toLowerCase().includes(f.q.toLowerCase())));
+ const stageCount = id => all.filter(e => (e.stage || 'new') === id).length;
+ const fams = new Set(visits.map(_enqFamilyKey)).size, visitCount = new Set(visits.map(e => (e.visitDate || '') + '|' + String(e.village || '').toLowerCase())).size;
+ const stats = _enqTeamStats(all);
+ const sel = (id, opts, cur, allLabel) => `<select id="${id}" class="text-sm" style="width:auto"><option value="">${allLabel}</option>${opts.map(o => `<option value="${escapeHTML(o[0])}" ${o[0] === cur ? 'selected' : ''}>${escapeHTML(o[1])}</option>`).join('')}</select>`;
+ const pill = st => `<span class="pill pill-${({ blue: 'blue', amber: 'amber', green: 'green', purple: 'blue' })[st.color] || 'gray'}">${st.label}</span>`;
  return `<div>
   <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
    <div>
-    <h2 class="text-lg font-bold"><i class="fas fa-user-plus text-indigo-600 mr-1"></i>Admissions Enquiries</h2>
-    <p class="text-xs text-gray-500">Track enquiries from first contact to admission. Enquiries from the public website land here automatically.</p>
+    <h2 class="text-lg font-bold"><i class="fas fa-user-plus text-indigo-600 mr-1"></i>Admissions — prospects & enquiries</h2>
+    <p class="text-xs text-gray-500">Names the teachers bring from village visits, and enquiries from the website or the office, from first contact to admission.</p>
    </div>
-   <div class="flex gap-2">
-    <button id="enqAddBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium"><i class="fas fa-plus mr-1"></i>Add Enquiry</button>
+   <div class="flex flex-wrap gap-2">
+    <button id="enqVisitBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium"><i class="fas fa-people-group mr-1"></i>Add visit list</button>
+    <button id="enqAddBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium"><i class="fas fa-plus mr-1"></i>Add one enquiry</button>
     <button id="enqExportBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium"><i class="fas fa-file-excel mr-1"></i>Export</button>
    </div>
   </div>
 
-  <!-- Stage summary -->
-  <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mb-4">
-   ${ENQUIRY_STAGES.map(st => `<div class="bg-${st.color}-50 border border-${st.color}-200 p-3 rounded-lg text-center">
-    <div class="text-2xl font-bold text-${st.color}-800">${stageCount(st.id)}</div>
-    <div class="text-xs text-${st.color}-700 font-semibold uppercase">${st.label}</div>
+  ${visits.length ? `<div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+   ${[['Children listed', visits.length, 'indigo'], ['Families', fams, 'teal'], ['Village visits', visitCount, 'amber'], ['Admitted so far', visits.filter(e => e.stage === 'admitted').length, 'green']]
+     .map(([l, n, c]) => `<div class="bg-${c}-50 border border-${c}-200 p-3 rounded-lg"><div class="text-2xl font-bold text-${c}-800">${n}</div><div class="text-xs text-${c}-700 font-semibold">${l}</div></div>`).join('')}
+  </div>
+  <div class="bg-white border rounded-lg p-3 mb-4">
+   <h3 class="font-semibold text-sm mb-1"><i class="fas fa-medal text-amber-500 mr-1"></i>Names brought by each teacher</h3>
+   <p class="text-xs text-gray-500 mb-2">Every teacher in a visit team is credited with that visit's names. "Admitted" fills in as these children join.</p>
+   <div class="overflow-x-auto"><table class="text-sm w-full border no-cards"><thead class="bg-amber-50 text-xs"><tr><th class="text-left p-2">Teacher</th><th class="text-right p-2">Visits</th><th class="text-right p-2">Children</th><th class="text-right p-2">Families</th><th class="text-right p-2">Admitted</th><th class="text-left p-2">Villages</th></tr></thead>
+    <tbody>${stats.map(r => `<tr class="border-t"><td class="p-2 font-medium"><button class="enqTeacherBtn text-indigo-700 hover:underline" data-t="${escapeHTML(r.name)}">${escapeHTML(r.name)}</button></td><td class="p-2 text-right">${r.visits.size}</td><td class="p-2 text-right font-semibold">${r.children}</td><td class="p-2 text-right">${r.fam.size}</td><td class="p-2 text-right">${r.admitted || '—'}</td><td class="p-2 text-xs text-gray-600">${escapeHTML([...r.villages].sort().join(', '))}</td></tr>`).join('')}</tbody></table></div>
+  </div>` : ''}
+
+  <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3">
+   ${ENQUIRY_STAGES.map(st => `<div class="bg-${st.color}-50 border border-${st.color}-200 p-2 rounded-lg text-center">
+    <div class="text-xl font-bold text-${st.color}-800">${stageCount(st.id)}</div>
+    <div class="text-xs text-${st.color}-700 font-semibold">${st.label}</div>
    </div>`).join('')}
   </div>
 
-  ${enquiries.length === 0 ? `
+  ${all.length === 0 ? `
    <div class="bg-gray-50 border rounded-lg p-8 text-center text-gray-500">
     <i class="fas fa-inbox text-3xl mb-2 block"></i>
-    No enquiries yet. They'll appear here when someone submits the enquiry form on your website, or click "Add Enquiry" to log a walk-in/phone enquiry.
+    Nothing here yet. Use "Add visit list" for the names a team brings back from a village, or "Add one enquiry" for a walk-in or phone call. Website enquiries appear here by themselves.
    </div>
   ` : `
-   <div class="flex gap-2 mb-3">
-    <select id="enqStageFilter" class="text-sm" style="width:auto">
-     <option value="">All stages</option>
-     ${ENQUIRY_STAGES.map(st => `<option value="${st.id}">${st.label} (${stageCount(st.id)})</option>`).join('')}
-    </select>
+   <div class="flex flex-wrap gap-2 mb-2 items-center">
+    ${sel('enqSrcFilter', [['visit', 'Village visits'], ['other', 'Website & office']], f.src, 'All sources')}
+    ${sel('enqVillageFilter', villages.map(v => [v, v]), f.village, 'All villages')}
+    ${sel('enqTeacherFilter', teamNames.map(v => [v, v]), f.teacher, 'All teachers')}
+    ${sel('enqStageFilter', ENQUIRY_STAGES.map(st => [st.id, st.label + ' (' + stageCount(st.id) + ')']), f.stage, 'All stages')}
+    <input id="enqSearch" placeholder="Search name, phone, village" value="${escapeHTML(f.q)}" class="text-sm" style="width:200px">
+    <span class="text-xs text-gray-500">${shown.length} shown</span>
    </div>
    <div class="overflow-x-auto">
     <table class="text-sm w-full border">
-     <thead class="bg-gray-100"><tr>
-      <th class="text-left p-2">Date</th><th class="text-left p-2">Name</th><th class="text-left p-2">Contact</th>
-      <th class="text-left p-2">Interest</th><th class="text-left p-2">Stage</th><th class="text-center p-2">Actions</th>
+     <thead class="bg-gray-100 text-xs"><tr>
+      <th class="text-left p-2">Date</th><th class="text-left p-2">Child / enquirer</th><th class="text-left p-2">Father</th><th class="text-left p-2">Phone</th>
+      <th class="text-left p-2">Class</th><th class="text-left p-2">Village · team</th><th class="text-left p-2">Stage</th><th class="text-center p-2"></th>
      </tr></thead>
-     <tbody id="enqTableBody">
-      ${enquiries.map(e => {
-        const stage = e.stage || 'new';
-        const st = ENQUIRY_STAGES.find(x => x.id === stage) || ENQUIRY_STAGES[0];
-        return `<tr class="border-t align-top" data-stage="${stage}">
-         <td class="p-2 text-xs whitespace-nowrap">${e.date ? fmtDate(e.date) : '-'}</td>
-         <td class="p-2 font-medium">${escapeHTML(e.name||'-')}${e.childClass?`<br><span class="text-xs text-gray-500">for Class ${escapeHTML(e.childClass)}</span>`:''}</td>
-         <td class="p-2 text-xs">${e.phone?`<a href="https://wa.me/${_cleanPhone(e.phone)}" target="_blank" class="text-emerald-600 hover:underline"><i class="fab fa-whatsapp mr-1"></i>${escapeHTML(e.phone)}</a>`:''}${e.email?`<br><span class="text-gray-500">${escapeHTML(e.email)}</span>`:''}</td>
-         <td class="p-2 text-xs">${escapeHTML(e.subject||e.message||'-').slice(0,40)}</td>
-         <td class="p-2"><span class="pill pill-${st.color==='gray'?'gray':st.color==='green'?'green':st.color==='blue'?'blue':st.color==='amber'?'amber':'gray'}">${st.label}</span></td>
+     <tbody>
+      ${shown.map(e => {
+        const st = ENQUIRY_STAGES.find(x => x.id === (e.stage || 'new')) || ENQUIRY_STAGES[0];
+        const d10 = _enqPhone10(e.phone), mdbv = d10.length === 10 ? sp.get(d10) : null, n = _enqIsVisit(e) ? famSize.get(_enqFamilyKey(e)) : 0;
+        const badges = [
+         e.phone && !_enqPhoneOk(e.phone) ? '<span class="pill pill-amber" title="Not a 10-digit mobile number">Check number</span>' : '',
+         _enqIsVisit(e) && !e.phone ? '<span class="pill pill-gray">No phone</span>' : '',
+         mdbv ? `<span class="pill pill-green" title="This number is on ${escapeHTML(mdbv.name || '')}'s record">Family at MDBV</span>` : '',
+         /^m/i.test(String(e.gender || '')) && Number(e.childClass) >= 9 ? '<span class="pill pill-amber" title="Classes 9 to 12 are for girls only">Boy, Class 9+</span>' : ''
+        ].join(' ');
+        return `<tr class="border-t align-top">
+         <td class="p-2 text-xs whitespace-nowrap">${e.visitDate ? fmtDate(e.visitDate) : e.date ? fmtDate(String(e.date).slice(0, 10)) : '-'}</td>
+         <td class="p-2"><b>${escapeHTML(e.name || '-')}</b>${!_enqIsVisit(e) && (e.subject || e.message) ? `<div class="text-xs text-gray-500">${escapeHTML(String(e.subject || e.message).slice(0, 50))}</div>` : ''}${e.prevSchool ? `<div class="text-xs text-gray-500">now at ${escapeHTML(e.prevSchool)}</div>` : ''}</td>
+         <td class="p-2 text-xs">${escapeHTML(e.fatherName || '')}${n > 1 ? `<div class="text-gray-500">${n} children</div>` : ''}</td>
+         <td class="p-2 text-xs whitespace-nowrap">${e.phone ? `<a href="tel:${escapeHTML(d10)}" class="text-indigo-700">${escapeHTML(e.phone)}</a>` : ''} ${badges}${e.email ? `<div class="text-gray-500">${escapeHTML(e.email)}</div>` : ''}</td>
+         <td class="p-2 text-xs">${escapeHTML(_enqClassLabel(e.childClass))}</td>
+         <td class="p-2 text-xs">${escapeHTML(e.village || (_enqIsVisit(e) ? '' : 'Website / office'))}${(e.team || []).length ? `<div class="text-gray-500">${escapeHTML(e.team.join(', '))}${e.withStaff ? ' · with ' + escapeHTML(e.withStaff) : ''}</div>` : ''}</td>
+         <td class="p-2">${pill(st)}${e.followup ? `<div class="text-xs text-gray-500 mt-0.5">${escapeHTML(e.followup)}</div>` : ''}</td>
          <td class="p-2 text-center whitespace-nowrap">
           <button class="enqEditBtn text-blue-600 hover:text-blue-800" data-id="${e.id}" title="Edit / update stage"><i class="fas fa-edit"></i></button>
           <button class="enqDelBtn text-red-600 hover:text-red-800 ml-2" data-id="${e.id}" title="Delete"><i class="fas fa-trash"></i></button>
@@ -9438,26 +9523,52 @@ function renderEnquiriesTab(){
    </div>
   `}
 
-  <!-- Enquiry modal -->
-  <div id="enqModal" class="hidden modal"><div class="modal-content" style="max-width:520px">
+  <!-- One enquiry -->
+  <div id="enqModal" class="hidden modal"><div class="modal-content" style="max-width:600px">
    <h3 class="text-lg font-bold mb-3" id="enqModalTitle">Add Enquiry</h3>
    <input type="hidden" id="enqId">
    <div class="grid grid-cols-2 gap-3">
-    <div><label class="text-xs font-medium">Parent/Enquirer Name *</label><input id="enqName"></div>
-    <div><label class="text-xs font-medium">Phone</label><input id="enqPhone"></div>
+    <div><label class="text-xs font-medium">Child / enquirer name *</label><input id="enqName"></div>
+    <div><label class="text-xs font-medium">Father's name</label><input id="enqFather"></div>
+    <div><label class="text-xs font-medium">Phone</label><input id="enqPhone" inputmode="tel"></div>
+    <div><label class="text-xs font-medium">Class wanted</label><select id="enqChildClass"><option value="">—</option>${ALL_CLASSES.map(c=>`<option value="${c}">${_enqClassLabel(c)}</option>`).join('')}</select></div>
+    <div><label class="text-xs font-medium">Village</label><input id="enqVillage" list="enqVillageList"></div>
+    <div><label class="text-xs font-medium">Date of visit / enquiry</label><input id="enqVisitDate" type="date"></div>
+    <div><label class="text-xs font-medium">Child is a</label><select id="enqGender"><option value="">—</option><option value="Female">Girl</option><option value="Male">Boy</option></select></div>
+    <div><label class="text-xs font-medium">School now</label><input id="enqPrevSchool"></div>
+    <div class="col-span-2"><label class="text-xs font-medium">Brought by (teachers)</label><div id="enqTeamBox" class="flex flex-wrap gap-1.5 mt-1"></div></div>
+    <div><label class="text-xs font-medium">Went with (driver / other staff)</label><input id="enqWith" list="enqStaffList"></div>
     <div><label class="text-xs font-medium">Email</label><input id="enqEmail"></div>
-    <div><label class="text-xs font-medium">Class Interested In</label><select id="enqChildClass"><option value="">—</option>${ALL_CLASSES.map(c=>`<option>${c}</option>`).join('')}</select></div>
-    <div class="col-span-2"><label class="text-xs font-medium">Notes / Message</label><textarea id="enqMessage" rows="2"></textarea></div>
-    <div class="col-span-2"><label class="text-xs font-medium">Stage</label>
-     <select id="enqStage">${ENQUIRY_STAGES.map(st=>`<option value="${st.id}">${st.label}</option>`).join('')}</select>
-    </div>
-    <div class="col-span-2"><label class="text-xs font-medium">Follow-up Note (internal)</label><input id="enqFollowup" placeholder="e.g. Called on 5th, visiting Saturday"></div>
+    <div class="col-span-2"><label class="text-xs font-medium">Notes / message</label><textarea id="enqMessage" rows="2"></textarea></div>
+    <div><label class="text-xs font-medium">Stage</label><select id="enqStage">${ENQUIRY_STAGES.map(st=>`<option value="${st.id}">${st.label}</option>`).join('')}</select></div>
+    <div><label class="text-xs font-medium">Follow-up note (internal)</label><input id="enqFollowup" placeholder="e.g. Called on 5th, visiting Saturday"></div>
    </div>
    <div class="flex justify-end gap-2 mt-4">
     <button class="closeModal bg-gray-300 hover:bg-gray-400 px-4 py-2 rounded-lg text-sm">Cancel</button>
     <button id="enqSaveBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Save</button>
    </div>
   </div></div>
+
+  <!-- A whole visit list -->
+  <div id="enqVisitModal" class="hidden modal"><div class="modal-content" style="max-width:980px">
+   <h3 class="text-lg font-bold mb-1"><i class="fas fa-people-group text-indigo-600 mr-1"></i>Add a visit list</h3>
+   <p class="text-xs text-gray-500 mb-3">Copy one page of the visit register. A blank father's name or phone means "same as the row above", like the ditto marks on the page.</p>
+   <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-2">
+    <div><label class="text-xs font-medium">Date of visit *</label><input id="vstDate" type="date"></div>
+    <div><label class="text-xs font-medium">Village *</label><input id="vstVillage" list="enqVillageList"></div>
+    <div class="md:col-span-2"><label class="text-xs font-medium">Went with (driver / other staff)</label><input id="vstWith" list="enqStaffList" placeholder="optional"></div>
+   </div>
+   <label class="text-xs font-medium">Teachers in the team *</label>
+   <div id="vstTeamBox" class="flex flex-wrap gap-1.5 mt-1 mb-3"></div>
+   <div class="overflow-x-auto"><table class="text-sm w-full border" id="vstTable"><thead class="bg-gray-100 text-xs"><tr><th class="p-1.5 text-left w-8">#</th><th class="p-1.5 text-left">Child's name</th><th class="p-1.5 text-left">Father's name</th><th class="p-1.5 text-left">Phone</th><th class="p-1.5 text-left">Class</th><th class="p-1.5 text-left">Girl / boy</th><th class="p-1.5 text-left">School now</th></tr></thead><tbody></tbody></table></div>
+   <div class="flex flex-wrap justify-between items-center gap-2 mt-3">
+    <button id="vstMoreBtn" class="text-sm text-indigo-700"><i class="fas fa-plus mr-1"></i>5 more rows</button>
+    <div class="flex gap-2"><button class="closeModal bg-gray-300 hover:bg-gray-400 px-4 py-2 rounded-lg text-sm">Cancel</button>
+     <button id="vstSaveBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Save list</button></div>
+   </div>
+  </div></div>
+  <datalist id="enqVillageList">${[...new Set([...villages, ...getStudents().map(s => s.village).filter(Boolean)])].sort().map(v => `<option value="${escapeHTML(v)}">`).join('')}</datalist>
+  <datalist id="enqStaffList">${sortStaffByName(getActiveTeachers()).map(t => `<option value="${escapeHTML(t.name || '')}">`).join('')}</datalist>
  </div>`;
 }
 
@@ -9466,84 +9577,131 @@ function attachEnquiriesTabEvents(){
   if (isOwnerLevel()) renderApp();
   else refreshAdminTabContent();
  };
-
- // Stage filter
- document.getElementById('enqStageFilter')?.addEventListener('change', e => {
-  const st = e.target.value;
-  document.querySelectorAll('#enqTableBody tr').forEach(row => {
-   row.style.display = (!st || row.dataset.stage === st) ? '' : 'none';
-  });
- });
+ const teachers = () => sortStaffByName(getActiveTeachers().filter(t => (t.staffType || 'Teaching') !== 'Non-Teaching'));
+ const teamChips = (boxId, chosen) => {
+  const box = document.getElementById(boxId); if (!box) return;
+  const names = teachers().map(t => t.name).filter(Boolean);
+  (chosen || []).forEach(n => { if (!names.includes(n)) names.push(n); });
+  box.innerHTML = names.map(n => `<label class="text-xs border rounded-full px-2.5 py-1 cursor-pointer flex items-center gap-1 ${(chosen || []).includes(n) ? 'bg-indigo-50 border-indigo-300' : 'bg-white'}"><input type="checkbox" class="w-auto" value="${escapeHTML(n)}" ${(chosen || []).includes(n) ? 'checked' : ''}>${escapeHTML(n)}</label>`).join('');
+  box.querySelectorAll('input').forEach(i => i.addEventListener('change', () => i.parentElement.classList.toggle('bg-indigo-50', i.checked)));
+ };
+ const chosenTeam = boxId => [...document.querySelectorAll('#' + boxId + ' input:checked')].map(i => i.value);
+ // filters
+ const setF = (k, v) => { _enqFilter[k] = v; refresh(); };
+ document.getElementById('enqSrcFilter')?.addEventListener('change', e => setF('src', e.target.value));
+ document.getElementById('enqVillageFilter')?.addEventListener('change', e => setF('village', e.target.value));
+ document.getElementById('enqTeacherFilter')?.addEventListener('change', e => setF('teacher', e.target.value));
+ document.getElementById('enqStageFilter')?.addEventListener('change', e => setF('stage', e.target.value));
+ document.querySelectorAll('.enqTeacherBtn').forEach(b => b.addEventListener('click', () => { _enqFilter.teacher = b.dataset.t; _enqFilter.src = 'visit'; refresh(); }));
+ const q = document.getElementById('enqSearch');
+ if (q) { let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { _enqFilter.q = q.value; refresh(); setTimeout(() => { const n = document.getElementById('enqSearch'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 0); }, 350); }); }
 
  const openModal = (existingId) => {
-  ['enqId','enqName','enqPhone','enqEmail','enqMessage','enqFollowup'].forEach(f => { const el = document.getElementById(f); if (el) el.value=''; });
+  ['enqId','enqName','enqFather','enqPhone','enqEmail','enqMessage','enqFollowup','enqVillage','enqPrevSchool','enqWith','enqVisitDate'].forEach(f => { const el = document.getElementById(f); if (el) el.value=''; });
   document.getElementById('enqChildClass').value = '';
+  document.getElementById('enqGender').value = '';
   document.getElementById('enqStage').value = 'new';
-  if (existingId) {
-   const e = getEnquiries().find(x => x.id === parseInt(existingId));
-   if (e) {
-    document.getElementById('enqModalTitle').innerText = 'Update Enquiry';
-    document.getElementById('enqId').value = e.id;
-    document.getElementById('enqName').value = e.name || '';
-    document.getElementById('enqPhone').value = e.phone || '';
-    document.getElementById('enqEmail').value = e.email || '';
-    document.getElementById('enqChildClass').value = e.childClass || '';
-    document.getElementById('enqMessage').value = e.message || e.subject || '';
-    document.getElementById('enqStage').value = e.stage || 'new';
-    document.getElementById('enqFollowup').value = e.followup || '';
-   }
-  } else {
-   document.getElementById('enqModalTitle').innerText = 'Add Enquiry';
-  }
+  let team = [];
+  const e = existingId ? getEnquiries().find(x => String(x.id) === String(existingId)) : null;
+  if (e) {
+   document.getElementById('enqModalTitle').innerText = 'Update enquiry';
+   const v = { enqId: e.id, enqName: e.name, enqFather: e.fatherName, enqPhone: e.phone, enqEmail: e.email, enqChildClass: e.childClass, enqMessage: e.message || e.subject,
+    enqStage: e.stage || 'new', enqFollowup: e.followup, enqVillage: e.village, enqPrevSchool: e.prevSchool, enqWith: e.withStaff, enqGender: e.gender, enqVisitDate: e.visitDate || String(e.date || '').slice(0, 10) };
+   Object.keys(v).forEach(k => { const el = document.getElementById(k); if (el) el.value = v[k] == null ? '' : v[k]; });
+   team = e.team || [];
+  } else document.getElementById('enqModalTitle').innerText = 'Add one enquiry';
+  teamChips('enqTeamBox', team);
   document.getElementById('enqModal').classList.remove('hidden');
  };
 
  document.getElementById('enqAddBtn')?.addEventListener('click', () => openModal(null));
  document.querySelectorAll('.enqEditBtn').forEach(b => b.addEventListener('click', () => openModal(b.dataset.id)));
  document.querySelectorAll('.enqDelBtn').forEach(b => b.addEventListener('click', () => {
-  if (!confirm('Delete this enquiry?')) return;
-  saveEnquiries(getEnquiries().filter(x => x.id !== parseInt(b.dataset.id)));
-  showToast('Enquiry deleted');
+  const e = getEnquiries().find(x => String(x.id) === String(b.dataset.id));
+  if (!confirm(`Delete ${e && e.name ? '"' + e.name + '"' : 'this enquiry'}?`)) return;
+  saveEnquiries(getEnquiries().filter(x => String(x.id) !== String(b.dataset.id)));
+  showToast('Deleted');
   refresh();
  }));
  document.getElementById('enqSaveBtn')?.addEventListener('click', () => {
   const name = document.getElementById('enqName').value.trim();
   if (!name) { alert('Name is required'); return; }
-  const id = document.getElementById('enqId').value;
+  const id = document.getElementById('enqId').value, val = k => document.getElementById(k).value.trim();
+  const team = chosenTeam('enqTeamBox'), visitDate = val('enqVisitDate'), village = val('enqVillage');
   const data = {
-   name,
-   phone: document.getElementById('enqPhone').value.trim(),
-   email: document.getElementById('enqEmail').value.trim(),
-   childClass: document.getElementById('enqChildClass').value,
-   message: document.getElementById('enqMessage').value.trim(),
-   stage: document.getElementById('enqStage').value,
-   followup: document.getElementById('enqFollowup').value.trim()
+   name, fatherName: val('enqFather'), phone: val('enqPhone'), email: val('enqEmail'), childClass: val('enqChildClass'), gender: val('enqGender'),
+   village, prevSchool: val('enqPrevSchool'), team, withStaff: val('enqWith'), visitDate,
+   message: val('enqMessage'), stage: val('enqStage'), followup: val('enqFollowup')
   };
+  if (data.phone && !_enqPhoneOk(data.phone) && !confirm('"' + data.phone + '" is not a 10-digit mobile number. Save it anyway?')) return;
   const all = getEnquiries();
   if (id) {
-   const i = all.findIndex(x => x.id === parseInt(id));
-   if (i > -1) all[i] = { ...all[i], ...data };
-   showToast('Enquiry updated');
+   const i = all.findIndex(x => String(x.id) === String(id));
+   if (i > -1) all[i] = { ...all[i], ...data, updatedBy: currentUser?.name || '', updatedAt: new Date().toISOString() };
+   showToast('Updated');
   } else {
-   data.id = Date.now();
-   data.date = new Date().toISOString();
-   data.sent = true; // manually added, no email needed
+   if (team.length || village) data.source = 'visit';
+   Object.assign(data, { id: Date.now(), date: new Date().toISOString(), sent: true, addedBy: currentUser?.name || '' });
    all.push(data);
-   showToast('Enquiry added');
+   showToast('Added');
   }
   saveEnquiries(all);
   document.getElementById('enqModal').classList.add('hidden');
   refresh();
  });
 
+ // ----- a whole visit list -----
+ const clsOpts = '<option value="">—</option>' + ALL_CLASSES.map(c => `<option value="${c}">${c === 'Pre Nursery' ? 'Pre-Nur' : c}</option>`).join('');
+ const addRows = n => {
+  const tb = document.querySelector('#vstTable tbody'); if (!tb) return;
+  for (let k = 0; k < n; k++) {
+   const i = tb.children.length + 1, tr = document.createElement('tr'); tr.className = 'border-t';
+   tr.innerHTML = `<td class="p-1 text-xs text-gray-500">${i}</td><td class="p-1"><input data-f="name"></td><td class="p-1"><input data-f="fatherName" placeholder="${i > 1 ? 'same as above' : ''}"></td>
+    <td class="p-1"><input data-f="phone" inputmode="tel" placeholder="${i > 1 ? 'same as above' : ''}"></td><td class="p-1"><select data-f="childClass" style="min-width:78px">${clsOpts}</select></td>
+    <td class="p-1"><select data-f="gender" style="min-width:64px"><option value="">—</option><option value="Female">Girl</option><option value="Male">Boy</option></select></td><td class="p-1"><input data-f="prevSchool" placeholder="${i > 1 ? 'same as above' : ''}"></td>`;
+   tb.appendChild(tr);
+  }
+ };
+ document.getElementById('enqVisitBtn')?.addEventListener('click', () => {
+  document.querySelector('#vstTable tbody').innerHTML = ''; addRows(10);
+  document.getElementById('vstDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('vstVillage').value = ''; document.getElementById('vstWith').value = '';
+  teamChips('vstTeamBox', []);
+  document.getElementById('enqVisitModal').classList.remove('hidden');
+ });
+ document.getElementById('vstMoreBtn')?.addEventListener('click', () => addRows(5));
+ document.getElementById('vstSaveBtn')?.addEventListener('click', () => {
+  const date = document.getElementById('vstDate').value, village = document.getElementById('vstVillage').value.trim(), team = chosenTeam('vstTeamBox'), withStaff = document.getElementById('vstWith').value.trim();
+  if (!date || !village) { alert('Enter the date and the village of the visit.'); return; }
+  if (!team.length) { alert('Tick the teachers who went on this visit, so the names are credited to them.'); return; }
+  if (date > new Date().toISOString().slice(0, 10) && !confirm('The date ' + fmtDate(date) + ' is in the future. Save anyway?')) return;
+  const rows = []; let prev = {};
+  document.querySelectorAll('#vstTable tbody tr').forEach(tr => {
+   const r = {}; tr.querySelectorAll('[data-f]').forEach(el => r[el.dataset.f] = el.value.trim());
+   if (!r.name) return;
+   ['fatherName', 'phone', 'prevSchool'].forEach(k => { if (!r[k] && prev[k]) r[k] = prev[k]; });
+   rows.push(r); prev = r;
+  });
+  if (!rows.length) { alert('Type at least one child\'s name.'); return; }
+  const bad = rows.filter(r => r.phone && !_enqPhoneOk(r.phone));
+  if (bad.length && !confirm(`${bad.length} phone number(s) are not 10-digit mobile numbers:\n${bad.map(r => r.name + ': ' + r.phone).join('\n')}\n\nSave anyway? You can correct them later.`)) return;
+  const all = getEnquiries(), base = Date.now();
+  rows.forEach((r, k) => all.push({ id: base + k, date: new Date().toISOString(), source: 'visit', stage: 'new', sent: true, visitDate: date, village, team, withStaff, ...r, addedBy: currentUser?.name || '' }));
+  saveEnquiries(all);
+  document.getElementById('enqVisitModal').classList.add('hidden');
+  showToast(`${rows.length} names saved for ${village}, credited to ${team.join(', ')}`);
+  _enqFilter = { src: 'visit', village, teacher: '', stage: '', q: '' };
+  refresh();
+ });
+
  // Export
  document.getElementById('enqExportBtn')?.addEventListener('click', () => {
-  const all = getEnquiries().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  let h = '<table border="1"><tr><th>Date</th><th>Name</th><th>Phone</th><th>Email</th><th>Class</th><th>Stage</th><th>Message</th><th>Follow-up</th></tr>';
+  const all = getEnquiries().sort((a,b)=>(b.visitDate || String(b.date || '')).localeCompare(a.visitDate || String(a.date || '')));
+  let h = '<table border="1"><tr><th>Date</th><th>Source</th><th>Child / enquirer</th><th>Father</th><th>Phone</th><th>Class</th><th>Girl / boy</th><th>Village</th><th>School now</th><th>Teachers</th><th>Went with</th><th>Stage</th><th>Message</th><th>Follow-up</th><th>Email</th></tr>';
   const x = v => escapeHTML(String(v == null ? '' : v));
-  all.forEach(e => h += `<tr><td>${e.date?new Date(e.date).toLocaleDateString('en-IN'):''}</td><td>${x(e.name)}</td><td>${x(e.phone)}</td><td>${x(e.email)}</td><td>${x(e.childClass)}</td><td>${x(e.stage||'new')}</td><td>${x(e.message||e.subject)}</td><td>${x(e.followup)}</td></tr>`);
+  all.forEach(e => h += `<tr><td>${x(e.visitDate ? fmtDate(e.visitDate) : e.date ? new Date(e.date).toLocaleDateString('en-IN') : '')}</td><td>${_enqIsVisit(e) ? 'Village visit' : 'Website / office'}</td><td>${x(e.name)}</td><td>${x(e.fatherName)}</td><td>${x(e.phone)}</td><td>${x(_enqClassLabel(e.childClass))}</td><td>${x(e.gender === 'Female' ? 'Girl' : e.gender === 'Male' ? 'Boy' : '')}</td><td>${x(e.village)}</td><td>${x(e.prevSchool)}</td><td>${x((e.team || []).join(', '))}</td><td>${x(e.withStaff)}</td><td>${x(e.stage||'new')}</td><td>${x(e.message||e.subject)}</td><td>${x(e.followup)}</td><td>${x(e.email)}</td></tr>`);
   h += '</table>';
-  downloadExcel(h, 'Enquiries_' + new Date().toISOString().slice(0,10));
+  downloadExcel(h, 'Admissions_prospects_' + new Date().toISOString().slice(0,10));
  });
 }
 
@@ -10293,7 +10451,7 @@ const PRINCIPAL_TAB_INFO = {
  notices:{label:'Notice Board', icon:'thumbtack', color:'#ea580c', action:'Manage Notices', desc:'Post announcements to students, parents, teachers or the whole school.'},
  broadcast:{label:'Broadcast', icon:'bullhorn', color:'#d97706', action:'Send Broadcast', desc:'Send a message to a whole class or the entire school at once.'},
  whatsapp:{label:'WhatsApp Centre', icon:'comments', color:'#059669', action:'Open WhatsApp', desc:'Parents\' messages to the school number, the bot\'s replies, and sending fee reminders, absence alerts, results and notices.'},
- enquiries:{label:'Admissions', icon:'inbox', color:'#4f46e5', action:'View Enquiries', desc:'Admission enquiries received from the website.'},
+ enquiries:{label:'Admissions', icon:'inbox', color:'#4f46e5', action:'View prospects', desc:'Village-visit prospects and admission enquiries from the website or office.'},
  compliance:{label:'Compliance', icon:'shield-halved', color:'#059669', action:'Manage Compliance', desc:'Licences, certificates and statutory documents with expiry alerts.'},
  forms:{label:'Forms', icon:'file-signature', color:'#0f766e', action:'Open Forms', desc:'Printable forms for parents and staff, such as the photo consent form.'},
  documents:{label:'Documents', icon:'folder-open', color:'#7c3aed', action:'Open Documents', desc:'School document store — policies, circulars and records.'},
@@ -10895,7 +11053,7 @@ const HELP_GUIDES = {
   {t:'Notices and broadcasts', i:'bullhorn', s:[
    '<b>Communication → Notices</b> posts announcements; choose the audience and an expiry date.',
    '<b>Communication → Broadcast</b> sends a message to a class or the whole school.',
-   '<b>Communication → Admissions</b> shows enquiries received from the website.']},
+   '<b>Communication → Admissions</b> holds the names teachers bring from village visits (with who brought them) and enquiries from the website.']},
   {t:'Compliance and documents', i:'shield-halved', s:[
    '<b>Compliance</b> tracks licences and certificates with expiry alerts — attach the document to each item.',
    '<b>Disclosure PDFs</b> produces the mandatory CBSE disclosure documents.',
@@ -10962,7 +11120,7 @@ HELP_GUIDES.principal = { label:'Principal', icon:'user-tie', color:'#7a1e2e', s
  {t:'Notices, broadcast and admissions', i:'bullhorn', s:[
   '<b>Communication → Notices</b> posts announcements to a chosen audience.',
   '<b>Communication → Broadcast</b> messages a class or the whole school.',
-  '<b>Communication → Admissions</b> lists website enquiries to follow up.']}
+  '<b>Communication → Admissions</b> lists village-visit prospects and website enquiries to follow up.']}
 ]};
 HELP_GUIDES.activityincharge = { label:'Activity Incharge', icon:'palette', color:'#ea580c', sections:[
  {t:'What you look after', i:'circle-info', s:[
@@ -18216,7 +18374,7 @@ var OWNER_SECTIONS = {
  academics:  { label:'Academics',      icon:'graduation-cap',  color:'#7a1e2e', desc:'Homework, syllabus & resources, report cards, PTM' },
  people:     { label:'Students & Staff',icon:'users',          color:'#4f46e5', desc:'Student records, staff management, teacher appraisal' },
  attendance: { label:'Attendance',     icon:'calendar-check',  color:'#0891b2', desc:'Student & staff attendance, insights and trends' },
- admin:      { label:'Administration', icon:'gear',            color:'#b45309', desc:'User logins, compliance, notice board' }
+ admin:      { label:'Administration', icon:'gear',            color:'#b45309', desc:'Admissions & prospects, user logins, compliance, notice board' }
 };
 function _ownerQuickLinks(){
  const q = [
@@ -18294,6 +18452,7 @@ function _ownerSectionCards(section){
    {btn:'ownerOpenAttendanceBtn', title:'Attendance Insights', icon:'chart-pie', color:'#0891b2', action:'Attendance Insights', desc:'Overall %, monthly trend, and students needing attention.'},
   ],
   admin: [
+   {btn:'ownerOpenEnquiriesBtn', title:'Admissions & prospects', icon:'user-plus', color:'#4338ca', action:'Open Admissions', desc:'Names teachers bring from village visits, who brought them, and enquiries from the website, from first contact to admission.', meta:`${getEnquiries().filter(e=>e.source==='visit').length} prospects · ${getEnquiries().filter(e=>(e.stage||'new')==='admitted').length} admitted`},
    {btn:'ownerOpenWhatsAppBtn', title:'WhatsApp Centre', icon:'comments', color:'#059669', action:'Open WhatsApp', desc:'Parents\' messages to the school number, the bot\'s answers, and automatic fee reminders, absence alerts, results and notices.'},
    {btn:'ownerOpenUsersBtn', title:'User Accounts', icon:'user-shield', color:'#4f46e5', action:'Manage Users', desc:'Add staff, parents, students; change passwords; print login slips.', meta:`${users.length} logins${defPw>0?` · <span class="pill pill-red">${defPw} default password${defPw===1?'':'s'}</span>`:''}`},
    {btn:'ownerOpenFormsBtn', title:'Forms', icon:'file-signature', color:'#0f766e', action:'Open Forms', desc:'Printable forms for parents and staff, such as the photo consent form.'},
@@ -25032,6 +25191,7 @@ function attachOwnerEvents(){
   renderApp();
  });
  document.getElementById('ownerOpenFormsBtn')?.addEventListener('click', () => { ownerView = 'forms'; renderApp(); });
+ document.getElementById('ownerOpenEnquiriesBtn')?.addEventListener('click', () => { ownerView = 'enquiries'; renderApp(); });
  // Notice board navigation
  document.getElementById('ownerOpenNoticesBtn')?.addEventListener('click', () => {
   ownerView = 'notices';
@@ -25167,6 +25327,7 @@ function attachOwnerEvents(){
   attachComplianceEvents();
   return;
  }
+ if (ownerView === 'enquiries') { attachEnquiriesTabEvents(); return; }
  // When on the Notices view, attach the notice event handlers
  if (ownerView === 'notices') {
   attachNoticesTabEvents();
@@ -25365,8 +25526,8 @@ function attachOwnerEvents(){
    const nSal = (obj.salaryPayments||[]).length, nTch = (obj.teachers||[]).length + (obj.newTeachers||[]).length;
    const nFee = (obj.feeTransactions||[]).length, nNewStu = (obj.newStudents||[]).length;
    const nExp = (obj.expenses||[]).length, nFix = (obj.expenseUpdates||[]).length;
-   const nBank = ((obj.bankStatement||{}).lines||[]).length;
-   if (!confirm(`Import updates?\n\n${obj.title || ''}\n${nStu} students · ${nDoc} documents · ${nTch} staff · ${nSal} salary payments${nFee?` · ${nFee} fee receipts`:''}${nNewStu?` · ${nNewStu} former-student records`:''}${nExp?` · ${nExp} payments`:''}${nFix?` · ${nFix} payment corrections`:''}${nBank?` · ${nBank} bank statement lines`:''}\n\nOnly the listed fields and documents are added. If a field was edited on the site after this file was prepared, it is left unchanged and reported.\n\nPlease keep this page open until it finishes.`)) return;
+   const nBank = ((obj.bankStatement||{}).lines||[]).length, nEnq = (obj.enquiries||[]).length;
+   if (!confirm(`Import updates?\n\n${obj.title || ''}\n${nStu} students · ${nDoc} documents · ${nTch} staff · ${nSal} salary payments${nFee?` · ${nFee} fee receipts`:''}${nNewStu?` · ${nNewStu} former-student records`:''}${nExp?` · ${nExp} payments`:''}${nFix?` · ${nFix} payment corrections`:''}${nBank?` · ${nBank} bank statement lines`:''}${nEnq?` · ${nEnq} admission prospects`:''}\n\nOnly the listed fields and documents are added. If a field was edited on the site after this file was prepared, it is left unchanged and reported.\n\nPlease keep this page open until it finishes.`)) return;
    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Importing…'; }
    try {
     const r = await applyStudentPatch(obj, m => { if (status) status.textContent = m; });
