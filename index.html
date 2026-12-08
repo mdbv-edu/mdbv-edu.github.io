@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-08.41">
+<meta name="mdbv-build" content="2026-12-08.42">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7981,6 +7981,86 @@ function _isOldFeeTxn(t){
  const cs = (typeof currentSession === 'function') ? currentSession() : '';
  if (t.academicYear && cs && t.academicYear !== cs) return true;
  return /\bold\b|previous|last\s*year|pichl/i.test(String(t.feeHead||''));
+}
+// ===== Past-year receipts that cut this year's balance (before Dec 2026) =====
+// Until build 2026-12-08.42 a receipt marked for a past session, for a student with no previous-year
+// dues on record, was taken off this year's composite fee balance. Those receipts are listed here so
+// the accountant can give the amount back to this year's balance, or mark it as right.
+const PYR_ROLES = ['owner','managing_director','trustee','accountant','accountant_teacher','admin','admin_teacher'];
+function _pastYearReviewList(){
+ const ss = getStudents();
+ return getFeeTransactions().filter(t => t.studentId && !t._deleted && t.status !== 'cancelled' && _isOldFeeTxn(t)
+   && !t.pastYearSafe && !t.prevYearReview && Array.isArray(t.heads) && t.heads.length && t.createdByRole
+   && !t.importKey && !t.importedFrom && !t.historical)
+  .map(t => {
+   const s = ss.find(x => x.id === t.studentId); if (!s || !(Number(s.decidedFees) > 0)) return null;
+   const open = Number(s.feeOpeningPaid) || 0, red = _balanceReducingAmount(t);
+   if (open <= 0 || red <= 0) return null;
+   return { t, s, red, suggest: Math.min(red, open) };
+  }).filter(Boolean).sort((a, b) => String(b.t.date || '').localeCompare(String(a.t.date || '')));
+}
+function _pastYearReviewBanner(){
+ if (!currentUser || !PYR_ROLES.includes(currentUser.role)) return '';
+ const n = _pastYearReviewList().length; if (!n) return '';
+ return `<div class="bg-amber-50 border border-amber-300 rounded-lg p-3 mb-3 flex flex-wrap items-center justify-between gap-2">
+  <div class="text-sm text-amber-900"><i class="fas fa-triangle-exclamation mr-1"></i><b>${n} receipt${n === 1 ? '' : 's'} for last year may have reduced this year's fee balance.</b>
+   <div class="text-xs">This was a mistake in the portal, now fixed. Check each one and give the amount back to this year's balance.</div></div>
+  <button id="pyrOpenBtn" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium">Check them</button>
+ </div>`;
+}
+function _openPastYearReview(){
+ let m = document.getElementById('pyrModal'); if (m) m.remove();
+ const rows = _pastYearReviewList();
+ m = document.createElement('div'); m.id = 'pyrModal'; m.className = 'modal';
+ m.innerHTML = `<div class="modal-content" style="max-width:860px">
+  <h3 class="text-lg font-bold mb-1">Last year's receipts that cut this year's balance</h3>
+  <p class="text-xs text-gray-600 mb-3">Each receipt below was for a past session, but the portal took it off the student's ${escapeHTML(currentSession())} composite fee balance.
+   <b>Give back</b> adds the amount back to this year's balance. Choose <b>It was right</b> only if the money really was meant for this year (then edit the receipt's year to ${escapeHTML(currentSession())}).</p>
+  <div class="overflow-x-auto"><table class="text-sm w-full border no-cards"><thead class="bg-gray-100 text-xs"><tr>
+   <th class="p-2 text-left">Date</th><th class="p-2 text-left">Student</th><th class="p-2 text-left">Receipt</th><th class="p-2 text-right">Amount</th>
+   <th class="p-2 text-right">Balance now</th><th class="p-2 text-right">Give back</th><th class="p-2"></th></tr></thead>
+   <tbody>${rows.map(r => `<tr class="border-t" data-tid="${r.t.id}">
+    <td class="p-2 text-xs whitespace-nowrap">${fmtDate(r.t.date)}</td>
+    <td class="p-2"><b>${escapeHTML(r.s.name || '')}</b> <span class="text-xs text-gray-500">Class ${escapeHTML(String(r.s.class || ''))}</span><div class="text-xs text-gray-500">Composite fee Rs.${(Number(r.s.decidedFees) || 0).toLocaleString('en-IN')}</div></td>
+    <td class="p-2 text-xs">${escapeHTML(r.t.receiptNo || '')}${r.t.bookReceiptNo ? ' · book ' + escapeHTML(r.t.bookReceiptNo) : ''}<div><span class="pill pill-amber">${escapeHTML(r.t.academicYear || 'Previous year')}</span> ${escapeHTML(r.t.headLabel || r.t.feeHead || '')}</div><div class="text-gray-500">by ${escapeHTML(r.t.createdBy || '')}</div></td>
+    <td class="p-2 text-right">Rs.${(Number(r.t.amount) || 0).toLocaleString('en-IN')}</td>
+    <td class="p-2 text-right">Rs.${(Number(r.s.feeBalance) || 0).toLocaleString('en-IN')}</td>
+    <td class="p-2 text-right"><input type="number" class="pyrAmt text-right" style="width:96px" min="0" max="${r.suggest}" value="${r.suggest}"></td>
+    <td class="p-2 whitespace-nowrap"><button class="pyrGive bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded text-xs">Give back</button>
+     <button class="pyrOk border px-2.5 py-1 rounded text-xs ml-1">It was right</button></td></tr>`).join('') || '<tr><td colspan="7" class="p-4 text-center text-gray-500">Nothing left to check.</td></tr>'}</tbody></table></div>
+  <div class="flex justify-end mt-3"><button class="closeModal bg-gray-300 hover:bg-gray-400 px-4 py-2 rounded-lg text-sm">Close</button></div>
+ </div>`;
+ document.body.appendChild(m);
+ const close = () => { m.remove(); renderApp(); };
+ m.querySelector('.closeModal').addEventListener('click', close);
+ const mark = (tid, give) => {
+  const tr = getFeeTransactions(), k = tr.findIndex(x => String(x.id) === String(tid)); if (k < 0) return;
+  const t = tr[k], before = JSON.parse(JSON.stringify(t));
+  if (give > 0) {
+   const ss = getStudents(), i = ss.findIndex(x => x.id === t.studentId);
+   if (i > -1) {
+    const sb = { feeOpeningPaid: ss[i].feeOpeningPaid, feeBalance: ss[i].feeBalance };
+    ss[i].feeOpeningPaid = (Number(ss[i].feeOpeningPaid) || 0) - give;
+    recalcFeeBalance(ss[i]);
+    saveStudents(ss);
+    _logAccountingChange('edit', 'student-fee', { student: ss[i].name, ...sb }, { student: ss[i].name, feeOpeningPaid: ss[i].feeOpeningPaid, feeBalance: ss[i].feeBalance },
+     `Gave back Rs.${give} wrongly taken off the ${currentSession()} balance by ${t.academicYear || 'past-year'} receipt ${t.receiptNo || ''}`);
+   }
+  }
+  t.prevYearReview = { gaveBack: give, at: new Date().toISOString(), by: currentUser?.name || '' };
+  t.pastYearSafe = true;
+  saveFeeTransactions(tr);
+  _logAccountingChange('edit', 'receipt', before, t, give > 0 ? 'Past-year receipt: amount given back to this year\'s balance' : 'Past-year receipt checked: left as it was');
+  showToast(give > 0 ? `Rs.${give.toLocaleString('en-IN')} given back to this year's balance` : 'Marked as checked');
+  _openPastYearReview();
+ };
+ m.querySelectorAll('.pyrGive').forEach(b => b.addEventListener('click', () => {
+  const row = b.closest('tr'), max = Number(row.querySelector('.pyrAmt').max) || 0;
+  const v = Math.round(Number(row.querySelector('.pyrAmt').value) || 0);
+  if (v <= 0 || v > max) { alert('Enter an amount between 1 and ' + max + '.'); return; }
+  mark(row.dataset.tid, v);
+ }));
+ m.querySelectorAll('.pyrOk').forEach(b => b.addEventListener('click', () => mark(b.closest('tr').dataset.tid, 0)));
 }
 // ===== Forms: printable forms for the office (owner, admin, Principal) =====
 // Add a form: put its PDF in assets/docs/ and add a line here.
@@ -20997,7 +21077,7 @@ function renderAccReceipts(){
     <div>
      <label class="text-xs font-medium">Academic Year * <span class="text-gray-400 font-normal">(Apr–Mar)</span></label>
      <select id="rcptYear">${academicYearOptions().map(y => `<option value="${y}" ${y===(_rcptYearSel||currentSession())?'selected':''}>${y}${y===currentSession()?' (current)':''}</option>`).join('')}</select>
-     <div class="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-1" id="rcptYearHint" style="display:none"><i class="fas fa-triangle-exclamation mr-1"></i>Recording against ${escapeHTML(_rcptYearSel||'a past year')} — stays selected for the next receipt</div>
+     <div class="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-1" id="rcptYearHint" style="display:none"><i class="fas fa-triangle-exclamation mr-1"></i>Recording against ${escapeHTML(_rcptYearSel||'a past year')}: counted for that year only, this year's fee balance does not change. Stays selected for the next receipt.</div>
     </div>
     <div>
      <label class="text-xs font-medium">Date</label>
@@ -21073,6 +21153,7 @@ function renderAccReceipts(){
    </button>
   </div>
 
+  ${_pastYearReviewBanner()}
   <!-- Receipts by Academic Year -->
   ${(() => {
     const live = receipts.filter(t => !t._deleted);
@@ -23031,6 +23112,10 @@ function _attachBankBookEvents(){
 // Reverse the bank/balance side-effect of a transaction (used on edit or delete)
 function _reverseTxnEffect(t, kind){
  if (kind === 'receipt') {
+  if (t.studentId && _isOldFeeTxn(t) && (Number(t.prevDuesApplied) || 0) > 0) {
+   const ss = getStudents(); const i = ss.findIndex(x => x.id === t.studentId);
+   if (i > -1) { ss[i].previousDues = (Number(ss[i].previousDues) || 0) + Number(t.prevDuesApplied); saveStudents(ss); }
+  }
   // If receipt updated student feeBalance, restore it
   const red = _balanceReducingAmount(t);
   if (t.studentId && red > 0 && !_isOldFeeTxn(t)) {
@@ -23241,6 +23326,15 @@ function _openTxnEditModal(txnId, txnKind){
   // Now apply the new effect
   if (txnKind === 'receipt') {
    const red2 = _balanceReducingAmount(updated);
+   if (updated.studentId && _isOldFeeTxn(updated)) {
+    // still a past-year receipt: it may clear that year's dues, never this year's balance
+    updated.pastYearSafe = true; updated.prevDuesApplied = 0;
+    if (red2 > 0) {
+     const ss = getStudents(); const i = ss.findIndex(x => x.id === updated.studentId);
+     const prev = i > -1 ? (Number(ss[i].previousDues) || 0) : 0, toPrev = Math.min(prev, red2);
+     if (toPrev > 0) { ss[i].previousDues = prev - toPrev; updated.prevDuesApplied = toPrev; saveStudents(ss); }
+    }
+   } else { delete updated.pastYearSafe; delete updated.prevDuesApplied; }
    if (updated.studentId && red2 > 0 && !_isOldFeeTxn(updated)) {
     const ss = getStudents();
     const i = ss.findIndex(x => x.id === updated.studentId);
@@ -23956,38 +24050,26 @@ function _attachReceiptEvents(){
    transaction.studentId = sid;
    // Reduce student's fee balance by the portion in balance-reducing heads
    const reducing = heads.filter(h => BALANCE_REDUCING_HEADS.includes(h.head)).reduce((s,h)=>s+h.amount,0);
-   if (reducing > 0) {
+   const isPastYear = academicYear && academicYear !== currentSession();
+   if (isPastYear) {
+    // Money for a past session is counted for that session only. It clears that year's dues if
+    // they are on record, and never comes off this year's composite fee balance.
+    transaction.pastYearSafe = true;
+    transaction.prevDuesApplied = 0;
+    if (reducing > 0) {
+     const ss = getStudents();
+     const i = ss.findIndex(x => x.id === sid);
+     const prev = i > -1 ? (Number(ss[i].previousDues) || 0) : 0;
+     const toPrev = Math.min(prev, reducing);
+     if (toPrev > 0) { ss[i].previousDues = prev - toPrev; transaction.prevDuesApplied = toPrev; saveStudents(ss); }
+    }
+   } else if (reducing > 0) {
     const ss = getStudents();
     const i = ss.findIndex(x => x.id === sid);
-    // A receipt for a past year normally clears previous-year dues. If none are on record, the
-    // money would silently come off this year's balance — ask before doing that.
-    if (i > -1 && academicYear && academicYear !== currentSession() && !((ss[i].previousDues||0) > 0)) {
-     if (!confirm(`${ss[i].name} has no ${academicYear} dues on record.\n\n`
-       + `This Rs.${reducing.toLocaleString('en-IN')} will be taken off the current ${currentSession()} balance `
-       + `(Rs.${(ss[i].feeBalance||0).toLocaleString('en-IN')} now).\n\n`
-       + `If the student really owed money for ${academicYear}, cancel and enter it as Previous Dues on their record first.\n\nContinue?`)) return;
-    }
     if (i > -1) {
-     // If this receipt is for a PAST academic year, clear previous-year dues first; any
-     // remainder reduces the current-year balance. For the current year, reduce balance directly.
-     // Simple model: the receipt comes straight off the balance (Composite fee − payments).
+     // Simple model: the receipt comes straight off this year's balance (Composite fee − payments).
      _ensureFeeOpening(ss[i]);                     // fix the opening figure before this receipt counts
-     const isPastYear = academicYear && academicYear !== currentSession();
-     const takeOff = (amt) => {
-      if (amt <= 0) return;
-      ss[i].feeBalance = Math.max(0, (ss[i].feeBalance||0) - amt);
-      // A past-year receipt is not counted in "this year's receipts", so record the part that
-      // reduced this year's balance in the opening figure — keeps the formula and balance in step.
-      if (isPastYear && (Number(ss[i].decidedFees)||0) > 0) ss[i].feeOpeningPaid = (Number(ss[i].feeOpeningPaid)||0) + amt;
-     };
-     if (isPastYear && (ss[i].previousDues||0) > 0) {
-      const prev = ss[i].previousDues || 0;
-      const appliedToPrev = Math.min(prev, reducing);
-      ss[i].previousDues = Math.max(0, prev - appliedToPrev);
-      takeOff(reducing - appliedToPrev);
-     } else {
-      takeOff(reducing);
-     }
+     ss[i].feeBalance = Math.max(0, (Number(ss[i].feeBalance)||0) - reducing);
      saveStudents(ss);
     }
    }
@@ -24013,7 +24095,7 @@ function _attachReceiptEvents(){
   if (mode === FEE_ADJ_MODE) SALADJ.link(transaction, adjTid, adjYm);   // the salary side
   saveFeeTransactions(tr);
   _rcptHeads = []; // clear the line items for the next receipt
-  showToast('Receipt recorded: Rs.' + amt + ' (' + transaction.receiptNo + ')' + (transaction.salaryAdj ? ` — adjusted from ${transaction.salaryAdj.name}'s ${transaction.salaryAdj.month} salary` : ''));
+  showToast('Receipt recorded: Rs.' + amt + ' (' + transaction.receiptNo + ')' + (transaction.pastYearSafe ? ` for ${academicYear} — this year's balance is unchanged` : '') + (transaction.salaryAdj ? ` — adjusted from ${transaction.salaryAdj.name}'s ${transaction.salaryAdj.month} salary` : ''));
 
   DB.setScalar('_lastReceiptId', String(transaction.id));
   renderApp();
@@ -24100,6 +24182,7 @@ function _attachReceiptEvents(){
   updateYearHint();
  }
 
+ document.getElementById('pyrOpenBtn')?.addEventListener('click', _openPastYearReview);
  // Receipts-by-year filter (dropdown + chips)
  document.getElementById('rcptYearFilter')?.addEventListener('change', e => { _rcptYearFilter = e.target.value; renderApp(); });
  document.querySelectorAll('.rcptYearChip').forEach(b => b.addEventListener('click', () => {
