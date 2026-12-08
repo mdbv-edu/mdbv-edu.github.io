@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-05.40">
+<meta name="mdbv-build" content="2026-12-08.41">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5619,17 +5619,31 @@ async function applyStudentPatch(patch, progressCb){
   saveSalaryPayments(pays);
   report.applied.push(`${added} salary payment(s) recorded in Expenses/Salary` + (dup ? ` (${dup} already recorded earlier — skipped)` : ''));
  }
- // 4b) Admission prospects from village visit registers (skips any already imported)
+ // 4b) Admission prospects from village visit registers. A prospect already imported is skipped, unless the
+ //     file marks it as a correction (corrects: true): then the details copied from the sheet (name, father,
+ //     phone, class…) are replaced, while what the office has done since (stage, follow-up notes) is kept.
  if (Array.isArray(patch.enquiries) && patch.enquiries.length) {
   say('Adding admission prospects…');
-  const enq = getEnquiries(); let added = 0, dup = 0;
+  const enq = getEnquiries(); let added = 0, dup = 0, fixed = 0, same = 0;
+  const SHEET = ['name','fatherName','phone','childClass','gender','village','prevSchool','visitDate','team','withStaff','message','sheetTick','importKey'];
   patch.enquiries.forEach((x, k) => {
-   if (x.importKey && enq.some(e => e.importKey === x.importKey)) { dup++; return; }
-   enq.push(Object.assign({ id: Date.now() + 7000 + k, date: new Date().toISOString(), stage: 'new', sent: true, addedBy: (currentUser && currentUser.name) || 'Import' }, x));
-   added++;
+   const keys = [x.importKey].concat(x.oldKeys || []).filter(Boolean);
+   const cur = keys.length ? enq.find(e => e.importKey && keys.includes(e.importKey)) : null;
+   if (cur) {
+    if (!patch.corrects && !x.corrects) { dup++; return; }
+    const before = {}; let changed = false;
+    SHEET.forEach(f => { if (!(f in x)) return; if (JSON.stringify(cur[f]) !== JSON.stringify(x[f])) { before[f] = cur[f]; cur[f] = x[f]; changed = true; } });
+    if (x.followup && !cur.updatedAt && cur.followup !== x.followup) { cur.followup = x.followup; changed = true; }
+    if (!changed) { same++; return; }
+    (cur.editLog = cur.editLog || []).push({ at: new Date().toISOString(), by: (currentUser && currentUser.name) || 'Import', what: 'Corrected from the recaptured visit sheet', before });
+    fixed++; return;
+   }
+   const rec = Object.assign({ id: Date.now() + 7000 + k, date: new Date().toISOString(), stage: 'new', sent: true, addedBy: (currentUser && currentUser.name) || 'Import' }, x);
+   delete rec.oldKeys; delete rec.corrects;
+   enq.push(rec); added++;
   });
   saveEnquiries(enq);
-  report.applied.push(`${added} admission prospect(s) added` + (dup ? ` (${dup} already there — skipped)` : ''));
+  report.applied.push(`${added} admission prospect(s) added` + (fixed ? `, ${fixed} corrected` : '') + (same ? ` (${same} already correct)` : '') + (dup ? ` (${dup} already there — skipped)` : ''));
  }
  // 5) Other payments (e.g. from the school cheque book), and corrections to payments already recorded.
  //    A correction names the entries it expects (how many, what total); if the site holds something
@@ -9506,7 +9520,7 @@ function renderEnquiriesTab(){
         ].join(' ');
         return `<tr class="border-t align-top">
          <td class="p-2 text-xs whitespace-nowrap">${e.visitDate ? fmtDate(e.visitDate) : e.date ? fmtDate(String(e.date).slice(0, 10)) : '-'}</td>
-         <td class="p-2"><b>${escapeHTML(e.name || '-')}</b>${!_enqIsVisit(e) && (e.subject || e.message) ? `<div class="text-xs text-gray-500">${escapeHTML(String(e.subject || e.message).slice(0, 50))}</div>` : ''}${e.prevSchool ? `<div class="text-xs text-gray-500">now at ${escapeHTML(e.prevSchool)}</div>` : ''}</td>
+         <td class="p-2"><b>${escapeHTML(e.name || '-')}</b>${!_enqIsVisit(e) && (e.subject || e.message) ? `<div class="text-xs text-gray-500">${escapeHTML(String(e.subject || e.message).slice(0, 50))}</div>` : ''}${e.prevSchool ? `<div class="text-xs text-gray-500">now at ${escapeHTML(e.prevSchool)}</div>` : ''}${e.sheetTick ? '<div class="text-xs text-emerald-700" title="This row was ticked on the visit sheet"><i class="fas fa-check"></i> ticked on sheet</div>' : ''}</td>
          <td class="p-2 text-xs">${escapeHTML(e.fatherName || '')}${n > 1 ? `<div class="text-gray-500">${n} children</div>` : ''}</td>
          <td class="p-2 text-xs whitespace-nowrap">${e.phone ? `<a href="tel:${escapeHTML(d10)}" class="text-indigo-700">${escapeHTML(e.phone)}</a>` : ''} ${badges}${e.email ? `<div class="text-gray-500">${escapeHTML(e.email)}</div>` : ''}</td>
          <td class="p-2 text-xs">${escapeHTML(_enqClassLabel(e.childClass))}</td>
