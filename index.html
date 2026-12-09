@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-09.47">
+<meta name="mdbv-build" content="2026-12-09.48">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -18335,6 +18335,23 @@ function _fmLiveClasses(){
   return { cls: c, students: l.length, fee, intake: fresh };
  });
 }
+// Book money actually received this session (books are sold on top of the composite fee).
+function _fmBooksLive(){
+ const sess = currentSession(), from = (parseInt(String(sess).slice(0, 4)) || 2026) + '-04-01';
+ const studs = getStudents().filter(s => !s.archived && s.createdFrom !== 'Fee register 2025-26');
+ let total = 0; const buyers = new Set();
+ getFeeTransactions().forEach(t => {
+  if (!t || t._deleted || t.status === 'cancelled') return;
+  if (t.academicYear ? t.academicYear !== sess : String(t.date || '') < from) return;
+  const hs = Array.isArray(t.heads) && t.heads.length ? t.heads : [{ head: t.feeHead, amount: t.amount }];
+  const a = hs.filter(h => BOOK_HEADS.includes(h.head)).reduce((x, h) => x + (Number(h.amount) || 0), 0);
+  if (a > 0) { total += a; if (t.studentId) buyers.add(t.studentId); }
+ });
+ const n = studs.length;
+ return { total, buyers: buyers.size, n, per: n ? Math.round(total / n) : 0 };
+}
+const FM_BOOKS_LINE = 'Books sold by the school';
+function _fmBooksLineObj(){ const b = _fmBooksLive(); return { name: FM_BOOKS_LINE, kind: 'perStudent', amount: b.per, growth: 'fee', startYear: 0, endYear: '' }; }
 function _finModelAutofill(){
  const classes = _fmLiveClasses();
  const studs = getStudents().filter(s => !s.archived && s.createdFrom !== 'Fee register 2025-26');
@@ -18354,7 +18371,7 @@ function _finModelAutofill(){
   growth: [{ student: 15, fee: 8 }, { student: 10, fee: 7 }, { student: 8, fee: 6 }, { student: 6, fee: 6 }, { student: 5, fee: 5 }],
   cohort: { retention: 92, intake, intakeGrowth: 5 },
   newThisYear: classes.reduce((a, c) => a + c.intake, 0), admissionFee: 0,
-  incomeLines: [],
+  incomeLines: _fmBooksLive().total > 0 ? [_fmBooksLineObj()] : [],
   staff: { teaching: _sumSalary(staff.filter(t => isAcademicStaff(t))), nonTeaching: _sumSalary(staff.filter(t => !isAcademicStaff(t))), monthsPaid: 11, increment: 8 },
   hires: [],
   costLines: costLines.length ? costLines : [
@@ -18715,7 +18732,11 @@ function _fmInputsHTML(){
    <button type="button" data-act="live-costs" class="fm-btn-s"><i class="fas fa-rotate"></i> Refill from the Ledger (last 12 months)</button></div>
    <div class="fm-h">Salaries are on the Staff tab. "Per student" costs (exam fees, diaries, ID cards) grow with the number of students.</div>`;
  } else if (_fmInTab === 'income') {
+  const bk = _fmBooksLive(), bkLine = (m.incomeLines || []).find(l => l.name === FM_BOOKS_LINE) || (m.incomeLines || []).find(l => /book/i.test(l.name || ''));
   body = `<div class="fm-h" style="margin-bottom:8px">Money that is not in the fee above: a books and uniform margin, a transport fee charged separately, donations, government reimbursements.</div>
+   ${bk.total > 0 ? `<div class="fm-h" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 10px;margin-bottom:8px;color:#14532d">
+    <b>Books this year so far: ${_fmMoney(bk.total)}</b> from ${bk.buyers} of ${bk.n} students — ${_inr(bk.per)} per student across the school.
+    ${bkLine && _fmN(bkLine.amount) === bk.per ? ' <span>✓ in the model</span>' : ` <button type="button" data-act="books-line" class="fm-btn-s" style="margin-left:6px">${bkLine ? `Use ${_inr(bk.per)} instead of ${_inr(_fmN(bkLine.amount))}` : 'Add to the model'}</button>`}</div>` : ''}
    ${(m.incomeLines || []).map((l, i) => _fmLineCard('incomeLines', l, i, false)).join('') || '<div class="fm-h">None yet.</div>'}
    <button type="button" data-act="add" data-list="incomeLines" class="fm-btn-s"><i class="fas fa-plus"></i> Add income</button>`;
  } else if (_fmInTab === 'cash') {
@@ -18752,7 +18773,7 @@ function _fmKpis(res){
  const r0 = res.rows[0], last = res.rows[res.rows.length - 1], c0 = r0.surplus >= 0 ? '#15803d' : '#b91c1c';
  const k = (l, v, s, c) => `<div class="fm-kpi"><div class="fm-kl">${l}</div><div class="fm-kv" style="color:${c || 'var(--fm-ink)'}">${v}</div><div class="fm-ks">${s}</div></div>`;
  return `<div class="fm-kpis">
-  ${k('Income ' + r0.label, _fmMoney(r0.revenue), Math.round(r0.students) + ' students')}
+  ${k('Income ' + r0.label, _fmMoney(r0.revenue), Math.round(r0.students) + ' students · ' + _inr(r0.students ? Math.round((r0.gross + r0.otherIncome) / r0.students) : 0) + ' each (fee ' + _inr(Math.round(r0.avgFee)) + (r0.otherIncome ? ' + other ' + _inr(Math.round(r0.otherIncome / Math.max(1, r0.students))) : '') + ')')}
   ${k('Cost ' + r0.label, _fmMoney(r0.cost), 'salaries ' + Math.round(r0.revenue ? r0.salary * 100 / r0.revenue : 0) + '% of income')}
   ${k(r0.surplus >= 0 ? 'Surplus ' + r0.label : 'Deficit ' + r0.label, _fmMoney(Math.abs(r0.surplus)), (r0.margin * 100).toFixed(1) + '% margin', c0)}
   ${k('Break-even', res.be.students != null ? res.be.students + ' students' : '—', res.be.feePct != null ? (res.be.feePct <= 0 ? 'fees could fall ' + Math.abs(res.be.feePct).toFixed(1) + '%' : 'or fees +' + res.be.feePct.toFixed(1) + '%') : '', '#b45309')}
@@ -19077,6 +19098,7 @@ function _attachFinancialModelEvents(){
   else if (a === 'wi-reset') { finModel.whatIf = { students: 0, fee: 0, coll: 0, salary: 0, costs: 0 }; _fmWIRerender(); _finRecalc(); }
   else if (a === 'live-students') { const live = _finModelAutofill(); finModel.classes = live.classes; finModel.simple = live.simple; finModel.collSoFar = live.collSoFar; finModel.newThisYear = live.newThisYear; finModel.cohort.intake = live.cohort.intake; _fmInputsRerender(); _finRecalc(); showToast('Students and fees refilled from today\'s records'); }
   else if (a === 'live-staff') { const live = _finModelAutofill(); finModel.staff.teaching = live.staff.teaching; finModel.staff.nonTeaching = live.staff.nonTeaching; _fmInputsRerender(); _finRecalc(); showToast('Salaries refilled from staff records'); }
+  else if (a === 'books-line') { const nl = _fmBooksLineObj(), L = finModel.incomeLines = finModel.incomeLines || []; let k = L.findIndex(l => l.name === FM_BOOKS_LINE); if (k < 0) k = L.findIndex(l => /book/i.test(l.name || '')); if (k > -1) { L[k].amount = nl.amount; L[k].name = FM_BOOKS_LINE; L[k].kind = 'perStudent'; } else L.push(nl); _fmInputsRerender(); _finRecalc(); }
   else if (a === 'live-costs') { if (!confirm('Replace the cost lines with the Ledger totals of the last 12 months?')) return; finModel.costLines = _fmLiveCostLines(); _fmInputsRerender(); _finRecalc(); }
   else if (a === 'live') { if (!confirm('Start a new plan from today\'s students, staff and Ledger? (Saved plans are not changed.)')) return; finModel = _finModelAutofill(); _finLoadedName = ''; _finRerender(); }
   else if (a === 'save') _finSaveCurrent(_finLoadedName || '', !!_finLoadedName);
