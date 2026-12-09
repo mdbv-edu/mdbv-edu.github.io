@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-09.46">
+<meta name="mdbv-build" content="2026-12-09.47">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -13548,6 +13548,25 @@ const ONE_TIME_FIXES = {
   if (!['owner','managing_director','trustee','admin','admin_teacher','accountant','accountant_teacher'].some(r => userRoles(currentUser.role).includes(r))) return;
   this._done = true;
   try { _seedFees2027(); } catch (e) { console.warn('fees 2027-28', e); }
+  // Books are paid on top of the composite fee: give back any balance a Book Fee receipt took off
+  try {
+   const tr = getFeeTransactions(), ss = getStudents(); let n = 0;
+   const touched = new Set();
+   tr.forEach(t => {
+    if (!t || t._deleted || t.status === 'cancelled' || t.booksSeparate || !t.studentId) return;
+    const heads = Array.isArray(t.heads) && t.heads.length ? t.heads : [{ head: t.feeHead, amount: t.amount }];
+    if (!heads.some(h => BOOK_HEADS.includes(h.head))) return;
+    t.booksSeparate = true; n++; touched.add(t.studentId);
+   });
+   if (n) {
+    touched.forEach(id => {
+     const st = ss.find(x => x.id === id); if (!st || !(Number(st.decidedFees) > 0)) return;
+     const before = st.feeBalance; recalcFeeBalance(st, tr);
+     if (before !== st.feeBalance) _logAccountingChange('edit', 'student-fee', { student: st.name, feeBalance: before }, { student: st.name, feeBalance: st.feeBalance }, 'Books are paid separately: book money no longer lowers the composite fee balance');
+    });
+    saveFeeTransactions(tr); saveStudents(ss);
+   }
+  } catch (e) { console.warn('books separate', e); }
   // children of staff confirmed by the owner (record numbers only); the Composite Fee is not changed here
   try {
    const all = getStudents(); let ch = false;
@@ -17762,7 +17781,10 @@ const RECEIPT_FEE_HEADS = [
   'Transport Fees', 'Annual Charges', 'Examination Fee', 'Day Boarding (Mess)', 'Other'
 ];
 // Heads that reduce a student's outstanding fee balance when paid.
-const BALANCE_REDUCING_HEADS = ['Composite Fee','Tuition Fee','Admission Fee','Annual Fee','Annual Charges','Book Fee','Books','Transport','Transport Fees','Late Fee','Registration Fees','Computer Fee','Examination Fee','Day Boarding (Mess)'];
+// Money that counts toward a student's composite fee. Books are sold separately (owner, Dec 2026):
+// a Book Fee receipt is school income but never lowers the fee balance.
+const BOOK_HEADS = ['Book Fee','Books'];
+const BALANCE_REDUCING_HEADS = ['Composite Fee','Tuition Fee','Admission Fee','Annual Fee','Annual Charges','Transport','Transport Fees','Late Fee','Registration Fees','Computer Fee','Examination Fee','Day Boarding (Mess)'];
 
 // ===== SUBJECTS (shared list for marks, homework, curriculum) =====
 // "Other" lets staff type a custom subject in an editable field.
