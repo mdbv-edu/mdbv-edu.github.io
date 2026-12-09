@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-09.43">
+<meta name="mdbv-build" content="2026-12-09.44">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -15070,7 +15070,10 @@ function renderTchMarks(){
  const mkClasses = _marksEligibleClasses();
  if (mkClasses.length === 0) return _noClassAssignedNotice();
  const myMarks = _marksVisibleToCurrentUser();
- const exams = [...new Set(myMarks.map(m => m.examName))];
+ // The summary lists the school's standard exams even before any marks are saved for them,
+ // then any other exam names that have marks. Empty ones say so.
+ const _withMarks = new Set(myMarks.map(m => m.examName).filter(Boolean));
+ const exams = [...new Set([...EXAM_NAMES.filter(e => e !== 'Other'), ...myMarks.map(m => m.examName).filter(Boolean)])];
  // Keep the summary's class toggle pointed at a class the user can actually see.
  if (!_mkSummaryClass || !mkClasses.includes(_mkSummaryClass)) _mkSummaryClass = mkClasses[0];
  const toggle = `<div class="flex flex-wrap gap-2 mb-4">
@@ -15156,7 +15159,7 @@ function renderTchMarks(){
     <div class="flex gap-2">
      <select id="mkFilterExam" class="text-sm">
       <option value="" ${!_mkSummaryExam?'selected':''}>Combined (All Exams)</option>
-      ${exams.map(e => `<option ${_mkSummaryExam===e?'selected':''}>${escapeHTML(e)}</option>`).join('')}
+      ${exams.map(e => `<option value="${escapeHTML(e)}" ${_mkSummaryExam===e?'selected':''}>${escapeHTML(e)}${_withMarks.has(e)?'':' (no marks yet)'}</option>`).join('')}
      </select>
      <button id="mkExportBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs"><i class="fas fa-file-excel mr-1"></i>Export</button>
     </div>
@@ -16583,7 +16586,7 @@ function _attachMarksEvents(){
   const subjects = [...canonicalSubs, ...dataSubs.filter(s => !canonicalSubs.includes(s))];
 
   if (subjects.length === 0) {
-   out.innerHTML = `<div class="text-sm text-gray-500 py-3">No marks recorded yet for Class ${escapeHTML(String(cls))}${isCombined?'':' in '+escapeHTML(filterExam)}.</div>`;
+   out.innerHTML = `<div class="text-sm text-gray-500 py-3">No marks recorded yet for Class ${escapeHTML(String(cls))}${isCombined?'':' in '+escapeHTML(filterExam)}.${isCombined?'':` To enter them, choose <b>${escapeHTML(filterExam)}</b> in step 3 above and open the sheet.`}</div>`;
    return;
   }
 
