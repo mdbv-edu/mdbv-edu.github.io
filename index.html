@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-09.48">
+<meta name="mdbv-build" content="2026-12-09.49">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -18348,7 +18348,26 @@ function _fmBooksLive(){
   if (a > 0) { total += a; if (t.studentId) buyers.add(t.studentId); }
  });
  const n = studs.length;
- return { total, buyers: buyers.size, n, per: n ? Math.round(total / n) : 0 };
+ // Book money from early in the year is missing from the records, so "total ÷ all students" is too low.
+ // Instead: each class's book amount = the typical (middle) amount its students actually paid,
+ // counted for every student in that class. Classes with no book receipts count as 0.
+ const paidBy = new Map();
+ getFeeTransactions().forEach(t => {
+  if (!t || t._deleted || t.status === 'cancelled' || !t.studentId) return;
+  if (t.academicYear ? t.academicYear !== sess : String(t.date || '') < from) return;
+  const hs = Array.isArray(t.heads) && t.heads.length ? t.heads : [{ head: t.feeHead, amount: t.amount }];
+  const a = hs.filter(h => BOOK_HEADS.includes(h.head)).reduce((x, h) => x + (Number(h.amount) || 0), 0);
+  if (a > 0) paidBy.set(t.studentId, (paidBy.get(t.studentId) || 0) + a);
+ });
+ const byId = new Map(getStudents().map(s => [s.id, s]));
+ const classes = ALL_CLASSES.map(c => {
+  const paid = [...paidBy.entries()].filter(([id]) => String((byId.get(id) || {}).class) === c).map(([, v]) => v).sort((a, b) => a - b);
+  const typical = paid.length ? paid[Math.floor(paid.length / 2)] : 0;
+  const students = studs.filter(s => String(s.class) === c).length;
+  return { cls: c, students, buyers: paid.length, typical, amount: typical * students };
+ });
+ const estTotal = classes.reduce((a, c) => a + c.amount, 0);
+ return { total, buyers: buyers.size, n, perRecorded: n ? Math.round(total / n) : 0, per: n ? Math.round(estTotal / n) : 0, estTotal, classes };
 }
 const FM_BOOKS_LINE = 'Books sold by the school';
 function _fmBooksLineObj(){ const b = _fmBooksLive(); return { name: FM_BOOKS_LINE, kind: 'perStudent', amount: b.per, growth: 'fee', startYear: 0, endYear: '' }; }
@@ -18735,7 +18754,9 @@ function _fmInputsHTML(){
   const bk = _fmBooksLive(), bkLine = (m.incomeLines || []).find(l => l.name === FM_BOOKS_LINE) || (m.incomeLines || []).find(l => /book/i.test(l.name || ''));
   body = `<div class="fm-h" style="margin-bottom:8px">Money that is not in the fee above: a books and uniform margin, a transport fee charged separately, donations, government reimbursements.</div>
    ${bk.total > 0 ? `<div class="fm-h" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 10px;margin-bottom:8px;color:#14532d">
-    <b>Books this year so far: ${_fmMoney(bk.total)}</b> from ${bk.buyers} of ${bk.n} students — ${_inr(bk.per)} per student across the school.
+    <b>Books: about ${_inr(bk.per)} per student</b> (${_fmMoney(bk.estTotal)} a year) — each class's typical book amount actually paid, for every student in the class:
+    <span style="display:block;margin:4px 0;font-size:11px;line-height:1.6">${bk.classes.filter(c => c.students).map(c => `${_fmEsc(_fmCls(c.cls))} ${c.typical ? _inr(c.typical) : '<span style="color:#9a3412">no book receipts</span>'}`).join(' · ')}</span>
+    <span style="display:block;font-size:11px;color:#3f6212">Recorded this year: ${_fmMoney(bk.total)} from ${bk.buyers} students. Book money from earlier in the year is missing from the records, so it is not used as the average.</span>
     ${bkLine && _fmN(bkLine.amount) === bk.per ? ' <span>✓ in the model</span>' : ` <button type="button" data-act="books-line" class="fm-btn-s" style="margin-left:6px">${bkLine ? `Use ${_inr(bk.per)} instead of ${_inr(_fmN(bkLine.amount))}` : 'Add to the model'}</button>`}</div>` : ''}
    ${(m.incomeLines || []).map((l, i) => _fmLineCard('incomeLines', l, i, false)).join('') || '<div class="fm-h">None yet.</div>'}
    <button type="button" data-act="add" data-list="incomeLines" class="fm-btn-s"><i class="fas fa-plus"></i> Add income</button>`;
