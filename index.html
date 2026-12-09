@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-09.44">
+<meta name="mdbv-build" content="2026-12-09.45">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -2763,7 +2763,7 @@ const DB = {
   if (!raw) return [];
   try {
    const parsed = JSON.parse(raw);
-   return Array.isArray(parsed) ? parsed : [];
+   return Array.isArray(parsed) ? parsed.filter(x => x != null) : [];   // a blank row must never break a screen
   } catch { return []; }
  },
  setAll(table, data) {
@@ -25184,6 +25184,7 @@ function renderApp(){
  if(!currentUser){portalLogout();return}
  const app=document.getElementById('portalApp');
  let html='';
+ try {
  switch(currentUser.role){
   case 'owner':html=renderOwnerDashboard();break;
   case 'managing_director':html=renderOwnerDashboard();break;
@@ -25200,6 +25201,21 @@ function renderApp(){
   case 'accountant_teacher':html=_comboSwitcher('accountant','teacher')+(comboView==='teacher'?renderTeacherPanel():renderAccountantPanel());break;
   case 'teacher_activityincharge':html=_comboSwitcher('activityincharge','teacher')+(comboView==='teacher'?renderTeacherPanel():renderActivityInchargePanel());break;
   default:html='<div class="p-6">Unknown role</div>';
+ }
+ } catch (err) {
+  // Never leave a blank page: say what went wrong and offer a way out, so it can be reported and fixed.
+  console.error('renderApp failed', err);
+  const where = String((err && err.stack) || '').split('\n').slice(1, 3).map(x => x.trim()).join(' · ');
+  html = `<div class="p-4 md:p-6 mx-auto" style="max-width:760px">
+   <div class="bg-rose-50 border border-rose-300 rounded-xl p-4">
+    <h2 class="text-lg font-bold text-rose-800 mb-1"><i class="fas fa-triangle-exclamation mr-1"></i>This page could not be shown</h2>
+    <p class="text-sm text-rose-900 mb-2">Your data is safe. Please send a screenshot of this box to Vinod so it can be fixed.</p>
+    <div class="text-xs font-mono bg-white border rounded p-2 mb-3" style="word-break:break-all">${escapeHTML(String((err && err.message) || err))}<br>${escapeHTML(where)}<br>Build ${escapeHTML((document.querySelector('meta[name="mdbv-build"]')||{}).content||'')}</div>
+    <div class="flex flex-wrap gap-2">
+     <button onclick="location.reload()" class="bg-rose-700 text-white px-3 py-1.5 rounded-lg text-sm">Reload</button>
+     <button onclick="try{ownerView='dashboard';ownerSection=null;}catch(_){};try{activeAdminTab='dashboard';}catch(_){};try{activeAccountantTab='dashboard';}catch(_){};try{activeTeacherTab='dashboard';}catch(_){};renderApp()" class="border px-3 py-1.5 rounded-lg text-sm bg-white">Go to Home</button>
+    </div>
+   </div></div>`;
  }
  app.innerHTML=html+_renderHelpFab()+_renderRefreshFab();
  document.getElementById('helpFab')?.addEventListener('click', openHelpCenter);
