@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-09.45">
+<meta name="mdbv-build" content="2026-12-09.46">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -15073,7 +15073,9 @@ function renderTchMarks(){
  // The summary lists the school's standard exams even before any marks are saved for them,
  // then any other exam names that have marks. Empty ones say so.
  const _withMarks = new Set(myMarks.map(m => m.examName).filter(Boolean));
- const exams = [...new Set([...EXAM_NAMES.filter(e => e !== 'Other'), ...myMarks.map(m => m.examName).filter(Boolean)])];
+ const _sumCls = (_mkSummaryClass && mkClasses.includes(_mkSummaryClass)) ? _mkSummaryClass : mkClasses[0];
+ const exams = [...new Set([...examNamesFor(_sumCls).filter(e => e !== 'Other'), ...myMarks.map(m => m.examName).filter(Boolean)])]
+  .filter(e => _isBoardClass(_sumCls) || !/pre[\s-]*board/i.test(e));
  // Keep the summary's class toggle pointed at a class the user can actually see.
  if (!_mkSummaryClass || !mkClasses.includes(_mkSummaryClass)) _mkSummaryClass = mkClasses[0];
  const toggle = `<div class="flex flex-wrap gap-2 mb-4">
@@ -15113,7 +15115,7 @@ function renderTchMarks(){
      <label class="text-xs font-medium">Exam Name *</label>
      <select id="mkExamSel" onchange="document.getElementById('mkExam').style.display=this.value==='Other'?'block':'none';if(this.value!=='Other'){document.getElementById('mkExam').value='';}">
       <option value="">— Select exam —</option>
-      ${EXAM_NAMES.map(e=>`<option>${e}</option>`).join('')}
+      ${examNamesFor(mkClasses).map(e=>`<option>${e}</option>`).join('')}
      </select>
      <input id="mkExam" placeholder="Type exam name" style="display:none" class="mt-1 text-sm w-full">
     </div>
@@ -16291,7 +16293,7 @@ function _processBulkMarksFile(arrayBuffer){
       <label class="text-xs font-medium block mb-1">Exam name <span class="text-gray-400">(saved with every mark)</span> *</label>
       <div class="flex gap-2 items-center">
         <select id="bulkMarksExamSel" class="text-sm" style="width:auto;min-width:200px">
-          ${EXAM_NAMES.filter(e => e !== 'Other').map(e => `<option ${e==='Final Examination'?'selected':''}>${e}</option>`).join('')}
+          ${examNamesFor(_marksEligibleClasses()).filter(e => e !== 'Other').map(e => `<option ${e==='Final Examination'?'selected':''}>${e}</option>`).join('')}
           <option value="__custom__">Other (type below)</option>
         </select>
         <input id="bulkMarksExamCustom" class="text-sm flex-1" placeholder="Type the exam name" style="display:none">
@@ -17743,6 +17745,18 @@ const GRADE_SCALES = {
 const ALL_GRADES = Object.values(GRADE_SCALES).flat();
 var _mkEntryMode = 'marks';   // 'marks' | 'grade'
 const EXAM_NAMES = ['Class Test','Unit Test 1','Unit Test 2','Half Yearly','Final Examination','Other'];
+// Board classes also sit Pre-Board exams before the board exam.
+const BOARD_CLASSES = ['10','12'];
+const PRE_BOARD_EXAMS = ['Pre-Board 1','Pre-Board 2','Pre-Board 3'];
+function _isBoardClass(c){ return BOARD_CLASSES.includes(String(c || '').replace(/^class\s*/i, '').trim()); }
+// Exam names offered for a class (or for a list of classes: Pre-Boards appear if any is a board class).
+function examNamesFor(cls){
+ const list = Array.isArray(cls) ? cls : [cls];
+ const board = cls == null ? true : list.some(_isBoardClass);
+ if (!board) return EXAM_NAMES.slice();
+ const i = EXAM_NAMES.indexOf('Final Examination');
+ return [...EXAM_NAMES.slice(0, i), ...PRE_BOARD_EXAMS, ...EXAM_NAMES.slice(i)];
+}
 const RECEIPT_FEE_HEADS = [
   'Registration Fees', 'Admission Fee', 'Composite Fee', 'Tuition Fee', 'Book Fee', 'Computer Fee',
   'Transport Fees', 'Annual Charges', 'Examination Fee', 'Day Boarding (Mess)', 'Other'
@@ -30062,11 +30076,13 @@ const MARKS = {
  sel: { cls: '', sub: '', exam: '' },
  norm(x){ return String(x || '').trim().replace(/\s+/g, ' ').toLowerCase(); },
  clean(x){ return String(x || '').trim().replace(/\s+/g, ' '); },
- examList(){
-  const seen = new Map(), add = e => { e = this.clean(e); if (!e || e === 'Other') return; const k = this.norm(e); if (!seen.has(k)) seen.set(k, e); };
+ examList(cls){
+  // With a class: Pre-Board exams only for Classes 10 and 12. Without one: every name.
+  const board = cls == null || _isBoardClass(cls);
+  const seen = new Map(), add = e => { e = this.clean(e); if (!e || e === 'Other') return; if (!board && /pre[\s-]*board/i.test(e)) return; const k = this.norm(e); if (!seen.has(k)) seen.set(k, e); };
   WORK.deadlines().slice().sort((a, b) => b.due.localeCompare(a.due)).forEach(d => add(d.exam));
   const cnt = new Map(); getExamMarks().forEach(m => cnt.set(m.examName, (cnt.get(m.examName) || 0) + 1));
-  EXAM_NAMES.forEach(add);
+  examNamesFor(cls == null ? null : cls).forEach(add);
   [...cnt.entries()].sort((a, b) => b[1] - a[1]).forEach(([e]) => add(e));
   return [...seen.values()];
  },
@@ -30137,7 +30153,7 @@ const MARKS = {
     `<button data-mk-newsub="1" class="px-3 py-2 text-sm text-gray-600 underline">+ another subject</button>`;
   }
   if (s.cls && s.sub) {
-   const exams = this.examList(); if (s.exam && !exams.some(e => this.norm(e) === this.norm(s.exam))) exams.unshift(s.exam);
+   const exams = this.examList(s.cls); if (s.exam && !exams.some(e => this.norm(e) === this.norm(s.exam))) exams.unshift(s.exam);
    examBody = exams.map(e => { const p = this.progress(e, s.cls, s.sub);
     const tag = p.n ? ` <span class="text-[11px] ${p.n >= p.of ? 'text-emerald-200' : 'text-amber-200'}" style="${s.exam === e ? '' : 'color:' + (p.n >= p.of ? '#047857' : '#b45309')}">${p.n >= p.of ? '✓' : p.n + '/' + p.of}</span>` : '';
     return chip(s.exam === e, `data-mk-exam="${escapeHTML(e)}"`, escapeHTML(e), tag); }).join('') + `<button data-mk-newexam="1" class="px-3 py-2 text-sm text-gray-600 underline">+ new exam name</button>`;
