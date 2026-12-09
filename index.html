@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-08.42">
+<meta name="mdbv-build" content="2026-12-09.43">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6303,7 +6303,7 @@ function renderOwnerDashboard(){
        const inClass = studs.filter(s => s.class === cls);
        const rawMarks = marks.filter(m => inClass.some(s => s.id === m.studentId));
        const clsMarks = rawMarks.filter(m => !m.absent && (m.maxMarks||0) > 0);
-       const avg = clsMarks.length ? Math.round(clsMarks.reduce((a,m)=>a+(m.marks/m.maxMarks*100),0)/clsMarks.length) : null;
+       const avg = clsMarks.length ? _marksPct(rawMarks) : null;
        const withMarks = new Set(clsMarks.map(m=>m.studentId)).size;
        return { cls, count: inClass.length, avg, withMarks };
      });
@@ -7275,6 +7275,14 @@ function attendancePercent(studentId, fromDate, toDate){
  return total > 0 ? { percent: Math.round((present/total)*100), present, total } : { percent: null, present: 0, total: 0 };
 }
 
+// Percentage over a set of mark rows: total obtained ÷ total maximum. An absent paper scores 0
+// but its maximum still counts; grade-only rows (no maximum) are left out.
+function _marksPct(rows){
+ const sc = (rows || []).filter(m => (parseInt(m.maxMarks) || 0) > 0);
+ const max = sc.reduce((a, m) => a + (parseInt(m.maxMarks) || 0), 0);
+ const obt = sc.reduce((a, m) => a + (m.absent ? 0 : (parseFloat(m.marks) || 0)), 0);
+ return max > 0 ? Math.round(obt / max * 100) : 0;
+}
 // ===== MERIT BADGE — class rank calculation =====
 // Overall percentage for one student for a given exam ("" / null = consolidated, all exams),
 // counting only non-absent marks. Returns null if the student has no marks to score.
@@ -7344,14 +7352,15 @@ function _studentSubjectCell(studentId, subject, marksScope){
  const byExam = {};
  rows.forEach(r => { (byExam[r.examName] = byExam[r.examName] || []).push(r); });
  const perExam = Object.values(byExam).map(combineSubjectRows);
- if (perExam.every(e => e.absent)) return { display: 'AB', absent: true, hasData: true };
+ // An absent paper scores 0 but its maximum still counts, as in the school register.
+ if (perExam.every(e => e.absent)) return { display: 'AB', absent: true, hasData: true, obtained: 0, max: perExam.reduce((a, e) => a + (e.max || 0), 0), pct: 0 };
  // Grade-only rows (no numeric marks at all) — show the grade(s) rather than a fraction.
  if (rows.every(r => r.marks === null || r.marks === undefined)) {
   const grades = [...new Set(rows.filter(r => r.grade).map(r => r.grade))];
   return { display: grades.length ? grades.join(', ') : '—', hasData: true, isGrade: true };
  }
  let obtained = 0, max = 0;
- perExam.forEach(e => { if (!e.absent) { obtained += e.obtained; max += e.max; } });
+ perExam.forEach(e => { obtained += e.obtained; max += e.max; });   // absent exam: 0 out of its max
  const pct = max > 0 ? Math.round((obtained / max) * 100) : null;
  return { display: max > 0 ? `${obtained}/${max}` : '—', hasData: true, obtained, max, pct };
 }
@@ -7583,30 +7592,32 @@ function generateReportCard(student, examName, opts){
    const k = m.subject + '|' + m.examName;
    (bySubjectExam[k] = bySubjectExam[k] || []).push(m);
   });
-  // Per-exam totals (exclude absent rows from totals)
+  // Per-exam totals. An absent paper scores 0 but its maximum still counts; grade-only
+  // subjects (no maximum) stay out of the totals.
   const examTotals = examsInData.map(ex => {
-   const em = allMarks.filter(m => m.examName === ex && !m.absent);
-   const obt = em.reduce((a,m)=>a+(parseInt(m.marks)||0),0);
-   const max = em.reduce((a,m)=>a+(parseInt(m.maxMarks)||100),0);
+   const em = allMarks.filter(m => m.examName === ex && (parseInt(m.maxMarks)||0) > 0);
+   const obt = em.reduce((a,m)=>a+(m.absent ? 0 : (parseInt(m.marks)||0)),0);
+   const max = em.reduce((a,m)=>a+(parseInt(m.maxMarks)||0),0);
    return { ex, obt, max, pct: max>0?Math.round(obt/max*100):0 };
   });
   // Build matrix: row per subject, column per exam (percentage)
   const head = `<thead><tr><th>Subject</th>${examsInData.map(ex=>`<th class="num">${escapeHTML(ex)}</th>`).join('')}<th class="num">Overall %</th><th class="num">Grade</th></tr></thead>`;
   const bodyRows = subjects.map(subj => {
-   let sObt=0, sMax=0;
+   let sObt=0, sMax=0, sAbs=0, sCells=0;
    const cells = examsInData.map(ex => {
     const rowsForCell = bySubjectExam[subj+'|'+ex];
     if (!rowsForCell || rowsForCell.length === 0) return '<td class="num">—</td>';
     const c = combineSubjectRows(rowsForCell);
-    if (c.absent) return '<td class="num" style="color:#b91c1c;font-weight:bold">AB</td>';
-    sObt += c.obtained; sMax += c.max;
+    sCells++; sMax += c.max;                     // an absent paper still counts its maximum
+    if (c.absent) { sAbs++; return '<td class="num" style="color:#b91c1c;font-weight:bold">AB</td>'; }
+    sObt += c.obtained;
     return `<td class="num">${c.display}/${c.max}</td>`;
    });
    const pct = sMax>0?Math.round(sObt/sMax*100):0;
    const overallCell = sMax>0 ? pct+'%' : '—';
-   const gradeCell = sMax>0 ? gradeFromPercent(pct).grade : 'AB';
+   const gradeCell = (sCells && sAbs === sCells) ? 'AB' : (sMax>0 ? gradeFromPercent(pct).grade : 'AB');
    totalObtained+=sObt; totalMax+=sMax;
-   if (sMax > 0) anyPresent = true;
+   if (sMax > 0 && sAbs < sCells) anyPresent = true;
    return `<tr><td>${subj}</td>${cells.join('')}<td class="num">${overallCell}</td><td class="num"><b>${gradeCell}</b></td></tr>`;
   }).join('');
   const overallPctTmp = totalMax>0?Math.round(totalObtained/totalMax*100):0;
@@ -7627,7 +7638,7 @@ function generateReportCard(student, examName, opts){
     const g = (bySubject[subj].find(m => m.grade) || {}).grade || '—';
     return { subject: subj, gradeOnly: true, grade: g };
    }
-   if (c.absent) return { subject: subj, absent: true };
+   if (c.absent) { totalMax += c.max; return { subject: subj, absent: true, max: c.max }; }   // 0 out of its full marks
    totalObtained += c.obtained;
    totalMax += c.max;
    anyPresent = true;
@@ -7640,7 +7651,7 @@ function generateReportCard(student, examName, opts){
    <tbody>${rows.map(r => r.gradeOnly
      ? `<tr><td>${r.subject}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num"><b>${r.grade}</b></td></tr>`
      : r.absent
-     ? `<tr style="background:#fef2f2"><td>${r.subject}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num"><b style="color:#b91c1c">AB</b></td></tr>`
+     ? `<tr style="background:#fef2f2"><td>${r.subject}</td><td class="num"><b style="color:#b91c1c">AB</b></td><td class="num">${r.max || '—'}</td><td class="num">0%</td><td class="num"><b style="color:#b91c1c">AB</b></td></tr>`
      : `<tr><td>${r.subject}${r.split?' <span style="font-size:10px;color:#888">(Theory + Internal)</span>':''}</td><td class="num">${r.obtDisplay}</td><td class="num">${r.max}</td><td class="num">${r.pct}%</td><td class="num"><b>${r.grade}</b></td></tr>`
    ).join('')}</tbody>
    <tfoot><tr><td>TOTAL</td><td class="num">${totalObtained}</td><td class="num">${totalMax}</td><td class="num">${totalMax>0?overallPctTmp+'%':'—'}</td><td class="num">${totalMax>0?gradeFromPercent(overallPctTmp).grade:'—'}</td></tr></tfoot></table>`;
@@ -15028,12 +15039,14 @@ function showParentNotifyModal(recipients, message, title, waSpec){
 // Compute a student's marks performance across exams. Returns {pct avg, count, band, trend, recent[]}.
 function _studentMarksPerformance(studentId){
  const allMarks = getExamMarks().filter(m => m.studentId === studentId);
- const marks = allMarks.filter(m => !m.absent && (m.maxMarks||0) > 0)
-   .sort((a,b) => (a.date||'').localeCompare(b.date||''));
+ // Every paper with a maximum counts; an absent paper scores 0 (as in the school register).
+ const papers = allMarks.filter(m => (parseInt(m.maxMarks)||0) > 0).sort((a,b) => (a.date||'').localeCompare(b.date||''));
+ const marks = papers.filter(m => !m.absent);
  const absentCount = allMarks.filter(m => m.absent).length;
  if (marks.length === 0) return { count:0, avg:0, band:'none', trend:'flat', recent:[], absentCount };
- const pcts = marks.map(m => Math.round((m.marks / m.maxMarks) * 100));
- const avg = Math.round(pcts.reduce((a,b)=>a+b,0) / pcts.length);
+ const pcts = papers.map(m => m.absent ? 0 : Math.round(((parseFloat(m.marks)||0) / m.maxMarks) * 100));
+ const pObt = papers.reduce((a,m) => a + (m.absent ? 0 : (parseFloat(m.marks)||0)), 0), pMax = papers.reduce((a,m) => a + (parseInt(m.maxMarks)||0), 0);
+ const avg = pMax > 0 ? Math.round(pObt / pMax * 100) : 0;
  // Recent = last up-to-3 results
  const recent = marks.slice(-3);
  const last2 = pcts.slice(-2);
@@ -16579,7 +16592,7 @@ function _attachMarksEvents(){
    let totalObtained = 0, totalMax = 0;
    const cells = subjects.map(sub => {
     const c = _studentSubjectCell(s.id, sub, scopedMarks);
-    if (c.hasData && !c.absent && !c.isGrade && c.max) { totalObtained += c.obtained; totalMax += c.max; }
+    if (c.hasData && !c.isGrade && c.max) { totalObtained += c.obtained || 0; totalMax += c.max; }   // AB counts as 0
     const cls2 = c.absent ? 'text-rose-700 font-semibold' : (c.pct!=null && c.pct<33 ? 'text-rose-600' : '');
     return `<td class="text-center ${cls2}">${escapeHTML(String(c.display))}</td>`;
    }).join('');
@@ -16854,7 +16867,7 @@ function renderParDashboard(students){
    const myMarks = em.filter(m => m.studentId === s.id);
    const presentMarks = myMarks.filter(m => !m.absent && (m.maxMarks||0) > 0);
    const absentCount = myMarks.filter(m => m.absent).length;
-   const avgPct = presentMarks.length ? Math.round(presentMarks.reduce((a,m)=>a+(m.marks/m.maxMarks*100),0)/presentMarks.length) : 0;
+   const avgPct = _marksPct(myMarks);
    const hws = getHomeworks().filter(h => String(h.className) === String(s.class));
    const submittedHwIds = new Set(subs.filter(sub => sub.studentId === s.id).map(sub => sub.homeworkId));
    const pendingHws = hws.filter(h => !submittedHwIds.has(h.id));
@@ -17530,7 +17543,7 @@ function renderStuDashboard(s){
  const pctAtt=studentAttendanceCalc(s).pct || 0;
  const presentMarks = marks.filter(m => !m.absent && (m.maxMarks||0) > 0);
  const absentCount = marks.filter(m => m.absent).length;
- const avgPct = presentMarks.length ? Math.round(presentMarks.reduce((a,m)=>a+(m.marks/m.maxMarks*100),0)/presentMarks.length) : 0;
+ const avgPct = _marksPct(marks);
  return `<div>
   <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
    <div class="bg-white p-4 rounded-lg shadow-sm card-hover"><div class="text-xs text-gray-500">Attendance</div><div class="text-2xl font-bold ${pctAtt>=75?'text-emerald-700':pctAtt>=50?'text-amber-700':'text-rose-700'}">${pctAtt}%</div><div class="text-xs text-gray-500 mt-1">${pr}/${tot} days</div></div>
