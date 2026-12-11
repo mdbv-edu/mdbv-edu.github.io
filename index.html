@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.58">
+<meta name="mdbv-build" content="2026-12-11.59">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7383,7 +7383,7 @@ function combineSubjectRows(rows){
 // A blank left by the teacher counts as ABSENT (owner, Dec 2026): when other children in the same
 // class — and the same stream in Classes 11–12 — have marks for a subject in an exam and this
 // child has none, add an absent row worth 0 out of that paper's usual maximum. It is marked
-// "implied" so screens can show AB* (not entered). A child admitted after the exam is not counted.
+// "implied"; screens show it as a plain AB. A child admitted after the exam is not counted.
 function _impliedAbsentRows(student, examOk, source){
  if (!student) return [];
  const cls = String(student.class || ''), byStream = cls === '11' || cls === '12';
@@ -7432,7 +7432,7 @@ function _studentSubjectCell(studentId, subject, marksScope){
  rows.forEach(r => { (byExam[r.examName] = byExam[r.examName] || []).push(r); });
  const perExam = Object.values(byExam).map(combineSubjectRows);
  // An absent paper scores 0 but its maximum still counts, as in the school register.
- if (perExam.every(e => e.absent)) return { display: rows.every(r => r.implied) ? 'AB*' : 'AB', absent: true, hasData: true, obtained: 0, max: perExam.reduce((a, e) => a + (e.max || 0), 0), pct: 0 };
+ if (perExam.every(e => e.absent)) return { display: rows.every(r => r.implied) ? 'AB' : 'AB', absent: true, hasData: true, obtained: 0, max: perExam.reduce((a, e) => a + (e.max || 0), 0), pct: 0 };
  // Grade-only rows (no numeric marks at all) — show the grade(s) rather than a fraction.
  if (rows.every(r => r.marks === null || r.marks === undefined)) {
   // One exam: just the letter. Several (Combined view): each letter with its exam, e.g. "UT1 A · HY B".
@@ -7723,7 +7723,7 @@ function generateReportCard(student, examName, opts){
     const gcells = subjRows.map(r => {
      if (!r.length) return '<td class="num">—</td>';
      const d = r.reduce((a, m) => String(m.date || '') > a ? String(m.date || '') : a, '');
-     if (r.every(m => m.absent)) { const ab = r.every(m => m.implied) ? 'AB*' : 'AB'; if (d >= lastDate) { last = ab; lastDate = d; } return `<td class="num" style="color:#b91c1c;font-weight:bold">${ab}</td>`; }
+     if (r.every(m => m.absent)) { const ab = r.every(m => m.implied) ? 'AB' : 'AB'; if (d >= lastDate) { last = ab; lastDate = d; } return `<td class="num" style="color:#b91c1c;font-weight:bold">${ab}</td>`; }
      const g = (r.find(m => m.grade) || {}).grade || '';
      if (g && d >= lastDate) { last = g; lastDate = d; }
      return `<td class="num"><b>${escapeHTML(g || '—')}</b></td>`;
@@ -7735,7 +7735,7 @@ function generateReportCard(student, examName, opts){
     if (!rowsForCell || rowsForCell.length === 0) return '<td class="num">—</td>';
     const c = combineSubjectRows(rowsForCell);
     sCells++; sMax += c.max;                     // an absent paper still counts its maximum
-    if (c.absent) { sAbs++; return `<td class="num" style="color:#b91c1c;font-weight:bold">${rowsForCell.every(m => m.implied) ? 'AB*' : 'AB'}${c.split ? `<div class="cmp">${escapeHTML(c.detail)}</div>` : ''}</td>`; }
+    if (c.absent) { sAbs++; return `<td class="num" style="color:#b91c1c;font-weight:bold">${rowsForCell.every(m => m.implied) ? 'AB' : 'AB'}${c.split ? `<div class="cmp">${escapeHTML(c.detail)}</div>` : ''}</td>`; }
     sObt += c.obtained;
     return c.split ? `<td class="num">${c.obtained}/${c.max}<div class="cmp">${escapeHTML(c.detail)}</div></td>` : `<td class="num">${c.display}/${c.max}</td>`;
    });
@@ -7762,7 +7762,7 @@ function generateReportCard(student, examName, opts){
    // no marks, no maximum, no percentage — and keep it out of the totals.
    const gradeOnly = bySubject[subj].every(m => (parseInt(m.maxMarks)||0) === 0);
    if (gradeOnly) {
-    const g = (bySubject[subj].find(m => m.grade) || {}).grade || (bySubject[subj].every(m => m.implied) ? 'AB*' : bySubject[subj].every(m => m.absent) ? 'AB' : '—');
+    const g = (bySubject[subj].find(m => m.grade) || {}).grade || (bySubject[subj].every(m => m.absent) ? 'AB' : '—');
     return { subject: subj, gradeOnly: true, grade: g };
    }
    if (c.absent) { totalMax += c.max; return { subject: subj, absent: true, max: c.max, implied: bySubject[subj].every(m => m.implied) }; }   // 0 out of its full marks
@@ -7778,7 +7778,7 @@ function generateReportCard(student, examName, opts){
    <tbody>${rows.map(r => r.gradeOnly
      ? `<tr><td>${r.subject}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num"><b>${r.grade}</b></td></tr>`
      : r.absent
-     ? `<tr style="background:#fef2f2"><td>${r.subject}</td><td class="num"><b style="color:#b91c1c">${r.implied ? 'AB*' : 'AB'}</b></td><td class="num">${r.max || '—'}</td><td class="num">0%</td><td class="num"><b style="color:#b91c1c">AB</b></td></tr>`
+     ? `<tr style="background:#fef2f2"><td>${r.subject}</td><td class="num"><b style="color:#b91c1c">${r.implied ? 'AB' : 'AB'}</b></td><td class="num">${r.max || '—'}</td><td class="num">0%</td><td class="num"><b style="color:#b91c1c">AB</b></td></tr>`
      : `<tr><td>${r.subject}</td><td class="num">${r.obtDisplay}</td><td class="num">${r.max}</td><td class="num">${r.pct}%</td><td class="num"><b>${r.grade}</b></td></tr>`
    ).join('')}</tbody>
    <tfoot><tr><td>TOTAL</td><td class="num">${totalObtained}</td><td class="num">${totalMax}</td><td class="num">${totalMax>0?overallPctTmp+'%':'—'}</td><td class="num">${totalMax>0?gradeFromPercent(overallPctTmp).grade:'—'}</td></tr></tfoot></table>`;
@@ -7895,7 +7895,7 @@ function generateReportCard(student, examName, opts){
    </div>
    ${showBadge ? _meritRibbonHTML(rankInfo) : ''}
    <div class="remark"><b>Result:</b> ${anyPresent ? (overallPct >= 33 ? 'PASS' : 'NEEDS IMPROVEMENT') : '—'} &nbsp;&bull;&nbsp; <b>Remark:</b> ${anyPresent ? overallGrade.remark + '. ' + (overallPct >= 75 ? 'Keep up the excellent work!' : overallPct >= 50 ? 'Good effort — continue working hard.' : 'More focus and practice recommended.') : 'No marks recorded for this exam.'}</div>
-   <div class="gradekey">Grading: A1 (91-100) &bull; A2 (81-90) &bull; B1 (71-80) &bull; B2 (61-70) &bull; C1 (51-60) &bull; C2 (41-50) &bull; D (33-40) &bull; E (below 33) &bull; AB (Absent)${allMarks.some(m => m.component) ? ' &bull; Th = Theory, Int = Internal / Practical' : ''}${allMarks.some(m => m.implied) ? ' &bull; AB* (left blank, counted as absent)' : ''}${isConsolidated && examsInData.length > 1 ? ' &bull; — (subject not in that exam)' : ''}</div>
+   <div class="gradekey">Grading: A1 (91-100) &bull; A2 (81-90) &bull; B1 (71-80) &bull; B2 (61-70) &bull; C1 (51-60) &bull; C2 (41-50) &bull; D (33-40) &bull; E (below 33) &bull; AB (Absent)${allMarks.some(m => m.component) ? ' &bull; Th = Theory, Int = Internal / Practical' : ''}${isConsolidated && examsInData.length > 1 ? ' &bull; — (subject not in that exam)' : ''}</div>
    <div class="sign">
     <div class="s">Class Teacher</div>
     <div class="s">Principal</div>
@@ -16810,7 +16810,7 @@ function _attachMarksEvents(){
   const scopedMarks = classMarks.filter(m => isCombined || m.examName === filterExam);
 
   const roster = getActiveStudents().filter(s => s.class === cls).sort((a,b) => (a.rollNo||0)-(b.rollNo||0));
-  // blanks left by the teacher count as absent (AB*), for children who have some marks in scope
+  // blanks left by the teacher count as absent (AB), for children who have some marks in scope
   roster.forEach(st => { if (scopedMarks.some(m => m.studentId === st.id)) scopedMarks.push(..._impliedAbsentRows(st, ex => isCombined || ex === filterExam, classMarks)); });
   if (roster.length === 0) { out.innerHTML = '<div class="text-sm text-gray-500 py-3">No students in this class</div>'; return; }
 
