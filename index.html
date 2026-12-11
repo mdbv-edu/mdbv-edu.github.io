@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.50">
+<meta name="mdbv-build" content="2026-12-11.51">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7341,6 +7341,12 @@ function combineSubjectRows(rows){
  return { absent: false, obtained, max, display: parts.join(' + '), split: sorted.length > 1 };
 }
 
+// Short exam label for tight spaces: "Unit Test 2" → "UT2", "Half Yearly" → "HY", "Pre-Board 1" → "PB1".
+function _examShort(name){
+ const w = String(name || '').replace(/-/g, ' ').split(/\s+/).filter(Boolean);
+ const s = w.map(x => /^\d+$/.test(x) ? x : x[0].toUpperCase()).join('');
+ return s || String(name || '');
+}
 // One cell of the Marks Summary table: a student's result in one subject, across whichever
 // exam(s) are in scope (a single exam, or every exam when "Combined" is selected). Works the
 // same way either way — group by exam, combine each exam's rows (handles Theory+Internal),
@@ -7356,6 +7362,12 @@ function _studentSubjectCell(studentId, subject, marksScope){
  if (perExam.every(e => e.absent)) return { display: 'AB', absent: true, hasData: true, obtained: 0, max: perExam.reduce((a, e) => a + (e.max || 0), 0), pct: 0 };
  // Grade-only rows (no numeric marks at all) — show the grade(s) rather than a fraction.
  if (rows.every(r => r.marks === null || r.marks === undefined)) {
+  // One exam: just the letter. Several (Combined view): each letter with its exam, e.g. "UT1 A · HY B".
+  const ex = Object.keys(byExam);
+  if (ex.length > 1) {
+   const parts = ex.map(e => { const g = (byExam[e].find(r => r.grade) || {}).grade; return g ? `${_examShort(e)} ${g}` : ''; }).filter(Boolean);
+   return { display: parts.length ? parts.join(' · ') : '—', hasData: true, isGrade: true };
+  }
   const grades = [...new Set(rows.filter(r => r.grade).map(r => r.grade))];
   return { display: grades.length ? grades.join(', ') : '—', hasData: true, isGrade: true };
  }
@@ -7604,6 +7616,21 @@ function generateReportCard(student, examName, opts){
   const head = `<thead><tr><th>Subject</th>${examsInData.map(ex=>`<th class="num">${escapeHTML(ex)}</th>`).join('')}<th class="num">Overall %</th><th class="num">Grade</th></tr></thead>`;
   const bodyRows = subjects.map(subj => {
    let sObt=0, sMax=0, sAbs=0, sCells=0;
+   // A grade-only subject (Drawing and the like) has a letter in each exam and no marks:
+   // show that exam's letter in its column and the latest letter as the subject's grade.
+   const subjRows = examsInData.map(ex => bySubjectExam[subj+'|'+ex] || []);
+   if (subjRows.some(r => r.length) && subjRows.every(r => r.every(m => (parseInt(m.maxMarks)||0) === 0))) {
+    let last = '—', lastDate = '';                 // the grade of the most recent exam, by date
+    const gcells = subjRows.map(r => {
+     if (!r.length) return '<td class="num">—</td>';
+     const d = r.reduce((a, m) => String(m.date || '') > a ? String(m.date || '') : a, '');
+     if (r.every(m => m.absent)) { if (d >= lastDate) { last = 'AB'; lastDate = d; } return '<td class="num" style="color:#b91c1c;font-weight:bold">AB</td>'; }
+     const g = (r.find(m => m.grade) || {}).grade || '';
+     if (g && d >= lastDate) { last = g; lastDate = d; }
+     return `<td class="num"><b>${escapeHTML(g || '—')}</b></td>`;
+    });
+    return `<tr><td>${subj} <span style="font-size:10px;color:#888">(grade)</span></td>${gcells.join('')}<td class="num">—</td><td class="num"><b>${escapeHTML(last)}</b></td></tr>`;
+   }
    const cells = examsInData.map(ex => {
     const rowsForCell = bySubjectExam[subj+'|'+ex];
     if (!rowsForCell || rowsForCell.length === 0) return '<td class="num">—</td>';
