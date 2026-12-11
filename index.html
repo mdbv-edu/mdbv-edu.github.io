@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.57">
+<meta name="mdbv-build" content="2026-12-11.58">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5629,6 +5629,12 @@ async function applyStudentPatch(patch, progressCb){
    const m = i > -1 ? marks[i] : null;
    const ok = m && Object.keys(f.expect || {}).every(k => String(m[k] == null ? '' : m[k]) === String(f.expect[k] == null ? '' : f.expect[k]));
    if (!ok) { notFound.push(f.label || f.id); return; }
+   if (f.deleteIfAlso) {
+    // remove a mark saved under the wrong subject, only while the right one is there for the same exam
+    const keep = marks.some((x, j) => j !== i && x.studentId === m.studentId && x.examName === m.examName && x.subject === f.deleteIfAlso);
+    if (!keep) { notFound.push((f.label || f.id) + ' (no ' + f.deleteIfAlso + ' mark)'); return; }
+    marks.splice(i, 1); removed++; return;
+   }
    if (f.delete) {
     // only remove a duplicate whose twin is still there
     const twin = marks.some((x, j) => j !== i && x.studentId === m.studentId && x.examName === m.examName && x.subject === m.subject && (x.component || '') === (m.component || ''));
@@ -5639,7 +5645,7 @@ async function applyStudentPatch(patch, progressCb){
   });
   saveExamMarks(marks);
   if (changed) report.applied.push(`${changed} exam mark(s) corrected`);
-  if (removed) report.applied.push(`${removed} duplicate exam mark(s) removed`);
+  if (removed) report.applied.push(`${removed} duplicate or wrongly named exam mark(s) removed`);
   if (notFound.length) report.skipped.push(`${notFound.length} mark correction(s) not applied (already done or changed since): ` + notFound.slice(0, 8).join(', '));
  }
  // 4b) Admission prospects from village visit registers. A prospect already imported is skipped, unless the
@@ -7012,10 +7018,13 @@ function teachingSubjectsForClass(cls){
  const split = TEACHING_SPLIT[String(cls || '').trim()] || {};
  return subjectsForClass(cls).flatMap(s => split[s] || [s]);
 }
+// Up to Class 5 the subject is EVS: "Science" is never offered there (owner, Dec 2026).
+const EVS_CLASSES = ['Pre Nursery','Nursery','LKG','UKG','1','2','3','4','5'];
+function _subjectAllowed(cls, sub){ return !(sub === 'Science' && EVS_CLASSES.includes(String(cls || '').trim())); }
 // Subject <option>s for a class: that class's subjects first, then the rest, then Other.
 function classSubjectOptionsHTML(cls, selected){
  const mine = subjectsForClass(cls);
- const rest = SUBJECTS.filter(s => s!=='Other' && !mine.includes(s));
+ const rest = SUBJECTS.filter(s => s!=='Other' && !mine.includes(s) && _subjectAllowed(cls, s));
  const opt = s => `<option value="${s}" ${selected===s?'selected':''}>${s}</option>`;
  return `<optgroup label="Class ${escapeHTML(String(cls||''))} subjects">${mine.map(opt).join('')}</optgroup>`
       + (rest.length?`<optgroup label="Other subjects">${rest.map(opt).join('')}</optgroup>`:'')
@@ -30366,9 +30375,9 @@ const MARKS = {
   return [...new Set(rows.map(r => r.subject))];
  },
  subjects(cls){
-  const mine = this.mySubjects(cls);
+  const mine = this.mySubjects(cls).filter(s => _subjectAllowed(cls, s));
   const hist = [...(WORK.marksIndex().hist.get(String(cls)) || [])];
-  const rest = [...new Set([...subjectsForClass(cls), ...hist])].filter(s => !mine.includes(s));
+  const rest = [...new Set([...subjectsForClass(cls), ...hist])].filter(s => !mine.includes(s) && _subjectAllowed(cls, s));
   return { mine, rest };
  },
  // how this exam/subject is marked: saved entries first, then what the school did before
