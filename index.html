@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.55">
+<meta name="mdbv-build" content="2026-12-11.56">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7369,8 +7369,11 @@ function _impliedAbsentRows(student, examOk, source){
   if (String(m.date || '') > g.date) g.date = String(m.date || '');
  });
  const adm = String(student.admissionDate || '');
+ // Only subjects on the class's own subject list (a stray name like "Science" in Class 4 does not count)
+ const std = (typeof subjectsForClass === 'function' ? (subjectsForClass(cls) || []) : []);
  const out = [];
  groups.forEach((g, k) => {
+  if (std.length && !std.includes(g.subject)) return;
   if (adm && g.date && adm > g.date) return;              // joined after this exam
   const cnt = {}; g.per.forEach(v => { cnt[v] = (cnt[v] || 0) + 1; });
   const max = Number(Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0]) || 0;
