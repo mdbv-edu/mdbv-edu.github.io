@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.61">
+<meta name="mdbv-build" content="2026-12-11.62">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5624,7 +5624,15 @@ async function applyStudentPatch(patch, progressCb){
  if (Array.isArray(patch.examMarkFixes) && patch.examMarkFixes.length) {
   say('Correcting exam marks…');
   let marks = getExamMarks(); let changed = 0, removed = 0; const notFound = [];
+  let added = 0;
   patch.examMarkFixes.forEach(f => {
+   if (f.add) {
+    // a new mark (e.g. an absence) — only if nothing is saved yet for that child, exam and subject
+    const x = f.add;
+    if (marks.some(m => String(m.id) === String(x.id) || (m.studentId === x.studentId && m.examName === x.examName && m.subject === x.subject))) { notFound.push((f.label || x.id) + ' (a mark is already there)'); return; }
+    if (!getStudents().some(st => st.id === x.studentId)) { notFound.push((f.label || x.id) + ' (student not found)'); return; }
+    marks.push(Object.assign({}, x, { enteredAt: new Date().toISOString(), enteredBy: (currentUser && currentUser.name) || 'Import' })); added++; return;
+   }
    const i = marks.findIndex(m => String(m.id) === String(f.id));
    const m = i > -1 ? marks[i] : null;
    const ok = m && Object.keys(f.expect || {}).every(k => String(m[k] == null ? '' : m[k]) === String(f.expect[k] == null ? '' : f.expect[k]));
@@ -5645,6 +5653,7 @@ async function applyStudentPatch(patch, progressCb){
   });
   saveExamMarks(marks);
   if (changed) report.applied.push(`${changed} exam mark(s) corrected`);
+  if (added) report.applied.push(`${added} exam mark(s) added`);
   if (removed) report.applied.push(`${removed} duplicate or wrongly named exam mark(s) removed`);
   if (notFound.length) report.skipped.push(`${notFound.length} mark correction(s) not applied (already done or changed since): ` + notFound.slice(0, 8).join(', '));
  }
