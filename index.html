@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.54">
+<meta name="mdbv-build" content="2026-12-11.55">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7334,7 +7334,10 @@ function combineSubjectRows(rows){
  const sorted = rows.slice().sort((a,b) => (order[a.component] ?? 2) - (order[b.component] ?? 2));
  const allAbsent = sorted.every(r => r.absent);
  const max = sorted.reduce((a,r) => a + (parseInt(r.maxMarks) || 0), 0);
- if (allAbsent) return { absent: true, obtained: 0, max, display: 'AB', split: sorted.length > 1 };
+ // Theory + Internal/Practical: each part with its own maximum, e.g. "Th 80/80 · Int AB/20"
+ const lab = r => r.component === 'Theory' ? 'Th' : r.component === 'Internal' ? 'Int' : (r.component ? String(r.component).slice(0, 4) : 'Part');
+ const detail = sorted.length > 1 ? sorted.map(r => `${lab(r)} ${r.absent ? 'AB' : (parseInt(r.marks) || 0)}/${parseInt(r.maxMarks) || 0}`).join(' · ') : '';
+ if (allAbsent) return { absent: true, obtained: 0, max, display: 'AB', split: sorted.length > 1, detail };
  let obtained = 0;
  const parts = sorted.map(r => {
   if (r.absent) return 'AB';
@@ -7342,7 +7345,7 @@ function combineSubjectRows(rows){
   obtained += v;
   return String(v);
  });
- return { absent: false, obtained, max, display: parts.join(' + '), split: sorted.length > 1 };
+ return { absent: false, obtained, max, display: parts.join(' + '), split: sorted.length > 1, detail };
 }
 
 // A blank left by the teacher counts as ABSENT (owner, Dec 2026): when other children in the same
@@ -7697,14 +7700,14 @@ function generateReportCard(student, examName, opts){
     if (!rowsForCell || rowsForCell.length === 0) return '<td class="num">—</td>';
     const c = combineSubjectRows(rowsForCell);
     sCells++; sMax += c.max;                     // an absent paper still counts its maximum
-    if (c.absent) { sAbs++; return `<td class="num" style="color:#b91c1c;font-weight:bold">${rowsForCell.every(m => m.implied) ? 'AB*' : 'AB'}</td>`; }
+    if (c.absent) { sAbs++; return `<td class="num" style="color:#b91c1c;font-weight:bold">${rowsForCell.every(m => m.implied) ? 'AB*' : 'AB'}${c.split ? `<div class="cmp">${escapeHTML(c.detail)}</div>` : ''}</td>`; }
     sObt += c.obtained;
-    return `<td class="num">${c.display}/${c.max}</td>`;
+    return c.split ? `<td class="num">${c.obtained}/${c.max}<div class="cmp">${escapeHTML(c.detail)}</div></td>` : `<td class="num">${c.display}/${c.max}</td>`;
    });
    const pct = sMax>0?Math.round(sObt/sMax*100):0;
    const gradeCell = (sCells && sAbs === sCells) ? 'AB' : (sMax>0 ? gradeFromPercent(pct).grade : 'AB');
    // One "Overall" column: total marks out of the total maximum, then % and grade together.
-   const overallCell = sMax>0 ? `${sObt}/${sMax}<div class="ovl">${pct}% · <b>${gradeCell}</b></div>` : `<b>${gradeCell}</b>`;
+   const overallCell = sMax>0 ? `${pct}% · <b>${gradeCell}</b>` : `<b>${gradeCell}</b>`;
    totalObtained+=sObt; totalMax+=sMax;
    if (sMax > 0 && sAbs < sCells) anyPresent = true;
    return `<tr><td>${subj}</td>${cells.join('')}<td class="num">${overallCell}</td></tr>`;
@@ -7712,7 +7715,7 @@ function generateReportCard(student, examName, opts){
   const overallPctTmp = totalMax>0?Math.round(totalObtained/totalMax*100):0;
   const footCells = examsInData.map(ex => { const et=examTotals.find(e=>e.ex===ex); return et && et.max ? `<td class="num">${et.obt}/${et.max}<div class="ovl">${et.pct}%</div></td>` : '<td class="num">—</td>'; }).join('');
   marksTableHTML = `<table>${head}<tbody>${bodyRows}</tbody>
-   <tfoot><tr><td>TOTAL</td>${footCells}<td class="num">${totalMax>0?`${totalObtained}/${totalMax}<div class="ovl">${overallPctTmp}% · ${gradeFromPercent(overallPctTmp).grade}</div>`:'—'}</td></tr></tfoot></table>`;
+   <tfoot><tr><td>TOTAL</td>${footCells}<td class="num">${totalMax>0?`${overallPctTmp}% · ${gradeFromPercent(overallPctTmp).grade}`:'—'}</td></tr></tfoot></table>`;
  } else {
   // SINGLE-EXAM REPORT CARD (e.g. UT1) — focused subject table
   const bySubject = {};
@@ -7732,7 +7735,7 @@ function generateReportCard(student, examName, opts){
    totalMax += c.max;
    anyPresent = true;
    const pct = c.max > 0 ? Math.round((c.obtained/c.max)*100) : 0;
-   return { subject: subj, obtDisplay: c.display, max: c.max, pct, grade: gradeFromPercent(pct).grade, split: c.split };
+   return { subject: subj, obtDisplay: c.split ? `${c.obtained}<div class="cmp">${escapeHTML(c.detail)}</div>` : c.display, max: c.max, pct, grade: gradeFromPercent(pct).grade, split: c.split };
   });
   const overallPctTmp = totalMax > 0 ? Math.round((totalObtained/totalMax)*100) : 0;
   marksTableHTML = `<table>
@@ -7741,7 +7744,7 @@ function generateReportCard(student, examName, opts){
      ? `<tr><td>${r.subject}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num"><b>${r.grade}</b></td></tr>`
      : r.absent
      ? `<tr style="background:#fef2f2"><td>${r.subject}</td><td class="num"><b style="color:#b91c1c">${r.implied ? 'AB*' : 'AB'}</b></td><td class="num">${r.max || '—'}</td><td class="num">0%</td><td class="num"><b style="color:#b91c1c">AB</b></td></tr>`
-     : `<tr><td>${r.subject}${r.split?' <span style="font-size:10px;color:#888">(Theory + Internal)</span>':''}</td><td class="num">${r.obtDisplay}</td><td class="num">${r.max}</td><td class="num">${r.pct}%</td><td class="num"><b>${r.grade}</b></td></tr>`
+     : `<tr><td>${r.subject}</td><td class="num">${r.obtDisplay}</td><td class="num">${r.max}</td><td class="num">${r.pct}%</td><td class="num"><b>${r.grade}</b></td></tr>`
    ).join('')}</tbody>
    <tfoot><tr><td>TOTAL</td><td class="num">${totalObtained}</td><td class="num">${totalMax}</td><td class="num">${totalMax>0?overallPctTmp+'%':'—'}</td><td class="num">${totalMax>0?gradeFromPercent(overallPctTmp).grade:'—'}</td></tr></tfoot></table>`;
  }
@@ -7780,6 +7783,7 @@ function generateReportCard(student, examName, opts){
   thead th{background:#faf6ef;color:#7a1e2e;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.04em}
   td.num,th.num{text-align:center}
   td .ovl{font-size:11px;color:#7a1e2e;margin-top:1px;white-space:nowrap}
+  td .cmp{font-size:10px;color:#6b7280;margin-top:1px;white-space:nowrap;font-weight:normal}
   tfoot td{font-weight:800;background:#f8f8f8;border-top:2px solid #7a1e2e}
   .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:2px solid #7a1e2e}
   .summary .box{padding:16px;text-align:center;border-right:1px solid #eee}
@@ -7856,7 +7860,7 @@ function generateReportCard(student, examName, opts){
    </div>
    ${showBadge ? _meritRibbonHTML(rankInfo) : ''}
    <div class="remark"><b>Result:</b> ${anyPresent ? (overallPct >= 33 ? 'PASS' : 'NEEDS IMPROVEMENT') : '—'} &nbsp;&bull;&nbsp; <b>Remark:</b> ${anyPresent ? overallGrade.remark + '. ' + (overallPct >= 75 ? 'Keep up the excellent work!' : overallPct >= 50 ? 'Good effort — continue working hard.' : 'More focus and practice recommended.') : 'No marks recorded for this exam.'}</div>
-   <div class="gradekey">Grading: A1 (91-100) &bull; A2 (81-90) &bull; B1 (71-80) &bull; B2 (61-70) &bull; C1 (51-60) &bull; C2 (41-50) &bull; D (33-40) &bull; E (below 33) &bull; AB (Absent)${allMarks.some(m => m.implied) ? ' &bull; AB* (left blank, counted as absent)' : ''}${isConsolidated && examsInData.length > 1 ? ' &bull; — (subject not in that exam)' : ''}</div>
+   <div class="gradekey">Grading: A1 (91-100) &bull; A2 (81-90) &bull; B1 (71-80) &bull; B2 (61-70) &bull; C1 (51-60) &bull; C2 (41-50) &bull; D (33-40) &bull; E (below 33) &bull; AB (Absent)${allMarks.some(m => m.component) ? ' &bull; Th = Theory, Int = Internal / Practical' : ''}${allMarks.some(m => m.implied) ? ' &bull; AB* (left blank, counted as absent)' : ''}${isConsolidated && examsInData.length > 1 ? ' &bull; — (subject not in that exam)' : ''}</div>
    <div class="sign">
     <div class="s">Class Teacher</div>
     <div class="s">Principal</div>
