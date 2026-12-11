@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.59">
+<meta name="mdbv-build" content="2026-12-11.60">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7391,7 +7391,9 @@ function _impliedAbsentRows(student, examOk, source){
    && (!byStream || String(x.stream || '') === String(student.stream || ''))).map(x => x.id));
  const all = source || getExamMarks();
  const mine = new Set(getExamMarks().filter(m => m.studentId === student.id).map(m => m.subject + '|' + m.examName));
- const groups = new Map();
+ const groups = new Map(), sat = new Map();          // sat: exam -> peers with any mark in it
+ all.forEach(m => { if (peers.has(m.studentId) && m.examName) { if (!sat.has(m.examName)) sat.set(m.examName, new Set()); sat.get(m.examName).add(m.studentId); } });
+ const mySubjects = new Set(getExamMarks().filter(m => m.studentId === student.id).map(m => m.subject));
  all.forEach(m => {
   if (!peers.has(m.studentId) || !m.examName || !examOk(m.examName)) return;
   const k = m.subject + '|' + m.examName; if (mine.has(k)) return;
@@ -7407,6 +7409,11 @@ function _impliedAbsentRows(student, examOk, source){
  groups.forEach((g, k) => {
   if (std.length && !std.includes(g.subject)) return;
   if (adm && g.date && adm > g.date) return;              // joined after this exam
+  // Entry not finished: at least half of the class must have this mark before a blank counts
+  const nSat = (sat.get(g.examName) || new Set()).size;
+  if (!nSat || g.per.size * 2 < peers.size) return;         // half of the whole class (or stream)
+  // Classes 11–12: only a subject this child takes (marks in another exam) or one every child sat
+  if (byStream && !mySubjects.has(g.subject) && g.per.size < nSat) return;
   const cnt = {}; g.per.forEach(v => { cnt[v] = (cnt[v] || 0) + 1; });
   const max = Number(Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0]) || 0;
   out.push({ id: 'implied|' + student.id + '|' + k, studentId: student.id, subject: g.subject, examName: g.examName,
