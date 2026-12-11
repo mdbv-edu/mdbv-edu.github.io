@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.51">
+<meta name="mdbv-build" content="2026-12-11.52">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7890,7 +7890,8 @@ var _rcZipCancel = false;
 async function downloadReportCardsZip(cls, examName){
  const all = getActiveStudents();
  const clsIdx = x => { const i = ALL_CLASSES.indexOf(String(x.class||'').trim()); return i < 0 ? 999 : i; };
- const targets = (cls ? all.filter(s => String(s.class||'').trim() === String(cls).trim()) : all.slice())
+ const want = Array.isArray(cls) ? new Set(cls.map(String)) : null;
+ const targets = (want ? all.filter(s => want.has(String(s.class||'').trim())) : cls ? all.filter(s => String(s.class||'').trim() === String(cls).trim()) : all.slice())
    .sort((a,b) => clsIdx(a) - clsIdx(b) || (Number(a.rollNo)||9999) - (Number(b.rollNo)||9999));
  if (!targets.length) { alert('No students found.'); return; }
  const examLabel = examName || 'Consolidated';
@@ -7899,7 +7900,7 @@ async function downloadReportCardsZip(cls, examName){
  m.className = 'modal';
  m.innerHTML = `<div class="modal-content" style="max-width:480px">
    <h3 class="text-lg font-bold mb-1"><i class="fas fa-file-zipper text-emerald-600 mr-1"></i>Preparing report cards</h3>
-   <p class="text-sm text-gray-600 mb-3">${cls ? escapeHTML(_classFolderName(cls)) : 'Whole school'} · ${escapeHTML(examLabel)} · one PDF per student</p>
+   <p class="text-sm text-gray-600 mb-3">${Array.isArray(cls) ? escapeHTML(cls.length + ' class' + (cls.length === 1 ? '' : 'es')) : cls ? escapeHTML(_classFolderName(cls)) : 'Whole school'} · ${escapeHTML(examLabel)} · one PDF per student</p>
    <div class="bg-gray-100 rounded-full h-3 overflow-hidden"><div id="rcZipBar" class="h-3 bg-emerald-600" style="width:0%"></div></div>
    <div id="rcZipStatus" class="text-sm text-gray-700 mt-2">Loading PDF tools…</div>
    <div class="text-xs text-gray-500 mt-1">Keep this tab open. About a second per student.</div>
@@ -7950,7 +7951,7 @@ async function downloadReportCardsZip(cls, examName){
   const blob = await zip.generateAsync({ type: 'blob' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `MDBV_Report_Cards_${_safeFileName(cls ? _classFolderName(cls) : 'Whole_School').replace(/\s+/g,'_')}_${_safeFileName(examLabel).replace(/\s+/g,'_')}.zip`;
+  a.download = `MDBV_Report_Cards_${_safeFileName(Array.isArray(cls) ? (cls.length === 1 ? _classFolderName(cls[0]) : cls.length + ' classes') : cls ? _classFolderName(cls) : 'Whole_School').replace(/\s+/g,'_')}_${_safeFileName(examLabel).replace(/\s+/g,'_')}.zip`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   m.remove();
@@ -7977,12 +7978,61 @@ function _pdfHelpHTML(count, two){
  </div>`;
 }
 var _rcPerPage = 1;
+// Pick which classes go into a school-wide print or zip. Calls done(list of classes).
+function _pickClassesForReportCards(title, done){
+ const exam = document.getElementById('rcExam')?.value || '';
+ const marks = getExamMarks();
+ const all = getActiveStudents();
+ const rows = ALL_CLASSES.map(c => {
+  const st = all.filter(s => String(s.class||'').trim() === c);
+  const withMarks = st.filter(s => marks.some(m => m.studentId === s.id && (!exam || m.examName === exam))).length;
+  return { c, n: st.length, withMarks };
+ }).filter(r => r.n);
+ const m = document.createElement('div'); m.className = 'modal';
+ m.innerHTML = `<div class="modal-content" style="max-width:520px">
+  <h3 class="text-lg font-bold mb-1">${escapeHTML(title)}</h3>
+  <p class="text-xs text-gray-500 mb-2">${escapeHTML(exam || 'Consolidated (all exams)')} · tick the classes to include. The number is how many report cards each class has${exam ? ' for this exam' : ''}.</p>
+  <div class="flex flex-wrap gap-2 mb-2 text-xs">
+   <button type="button" data-q="all" class="border rounded-full px-2.5 py-1">All</button>
+   <button type="button" data-q="none" class="border rounded-full px-2.5 py-1">None</button>
+   <button type="button" data-q="pre" class="border rounded-full px-2.5 py-1">Pre-primary</button>
+   <button type="button" data-q="1-5" class="border rounded-full px-2.5 py-1">Classes 1–5</button>
+   <button type="button" data-q="6-8" class="border rounded-full px-2.5 py-1">Classes 6–8</button>
+   <button type="button" data-q="9-12" class="border rounded-full px-2.5 py-1">Classes 9–12</button>
+  </div>
+  <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">${rows.map(r => `<label class="flex items-center gap-2 border rounded-lg px-2 py-1.5 text-sm cursor-pointer ${r.withMarks ? '' : 'opacity-60'}">
+   <input type="checkbox" class="w-auto rcPick" value="${escapeHTML(r.c)}" ${r.withMarks ? 'checked' : ''}> ${escapeHTML(_classFolderName(r.c))} <span class="ml-auto text-xs text-gray-500">${r.withMarks}</span></label>`).join('')}</div>
+  <div id="rcPickSum" class="text-sm text-gray-700 mt-3"></div>
+  <div class="flex justify-end gap-2 mt-3"><button type="button" class="closeModal bg-gray-300 hover:bg-gray-400 px-4 py-2 rounded-lg text-sm">Cancel</button>
+   <button type="button" id="rcPickGo" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Continue</button></div>
+ </div>`;
+ document.body.appendChild(m);
+ const boxes = [...m.querySelectorAll('.rcPick')];
+ const cnt = Object.fromEntries(rows.map(r => [r.c, r.withMarks]));
+ const sum = () => { const sel = boxes.filter(b => b.checked); const n = sel.reduce((a, b) => a + (cnt[b.value] || 0), 0);
+  m.querySelector('#rcPickSum').innerHTML = `<b>${sel.length}</b> class${sel.length === 1 ? '' : 'es'} · <b>${n}</b> report card${n === 1 ? '' : 's'}${_rcPerPage === 2 ? ` · ${Math.ceil(n / 2)} A4 sheet${Math.ceil(n / 2) === 1 ? '' : 's'} at 2 per page` : ''}`; };
+ const groups = { pre: ['Pre Nursery','Nursery','LKG','UKG'], '1-5': ['1','2','3','4','5'], '6-8': ['6','7','8'], '9-12': ['9','10','11','12'] };
+ m.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
+  const q = b.dataset.q;
+  boxes.forEach(x => { x.checked = q === 'all' ? true : q === 'none' ? false : groups[q].includes(x.value); });
+  sum();
+ }));
+ boxes.forEach(b => b.addEventListener('change', sum));
+ m.querySelector('.closeModal').addEventListener('click', () => m.remove());
+ m.querySelector('#rcPickGo').addEventListener('click', () => {
+  const sel = boxes.filter(b => b.checked).map(b => b.value);
+  if (!sel.length) { alert('Tick at least one class.'); return; }
+  m.remove(); done(sel);
+ });
+ sum();
+}
 // perPage 2: A4 landscape with two cards side by side, each shrunk to half a sheet (A5),
 // with a dashed line down the middle to cut along.
 function printBulkReportCards(cls, examName, perPage){
  const two = Number(perPage) === 2;
  let list = getActiveStudents();
- if (cls) list = list.filter(s => String(s.class||'').trim() === cls);
+ if (Array.isArray(cls)) { const want = new Set(cls.map(String)); list = list.filter(s => want.has(String(s.class||'').trim())); }
+ else if (cls) list = list.filter(s => String(s.class||'').trim() === cls);
  const clsIdx = x => { const i = ALL_CLASSES.indexOf(String(x.class||'').trim()); return i<0?999:i; };
  list.sort((a,b) => clsIdx(a)-clsIdx(b) || (Number(a.rollNo)||9999)-(Number(b.rollNo)||9999));
  if (!list.length) { alert('No students found.'); return; }
@@ -7995,7 +8045,7 @@ function printBulkReportCards(cls, examName, perPage){
   if (a > -1 && b > a) sheets.push(doc.slice(a, b));
  });
  if (!sheets.length) { alert('None of these students have marks' + (examName ? ' for ' + examName : '') + ' yet.'); return; }
- const label = cls ? (/^\d+$/.test(cls) ? 'Class ' + cls : cls) : 'All Classes';
+ const label = Array.isArray(cls) ? (cls.length === 1 ? _classFolderName(cls[0]) : cls.map(_classFolderName).join(', ')) : cls ? (/^\d+$/.test(cls) ? 'Class ' + cls : cls) : 'All Classes';
  const pages = two ? Math.ceil(sheets.length / 2) : sheets.length;
  let body = sheets.join('');
  if (two) { const pairs = []; for (let i = 0; i < sheets.length; i += 2) pairs.push(`<div class="pair">${sheets[i]}${sheets[i + 1] || '<div class="sheet blank"></div>'}</div>`); body = pairs.join(''); }
@@ -9444,7 +9494,7 @@ function renderReportCardsTab(){
    <div class="mt-3 pt-3 border-t flex flex-wrap items-center gap-2">
     <span class="text-sm font-semibold text-gray-700"><i class="fas fa-layer-group text-emerald-600 mr-1"></i>Print in bulk:</span>
     <button id="rcBulkClassBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Every student in the selected class, one card per page"><i class="fas fa-print mr-1"></i>All report cards for this class</button>
-    <button id="rcBulkAllBtn" class="bg-slate-700 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Every student in the school, one card per page"><i class="fas fa-school mr-1"></i>Whole school</button>
+    <button id="rcBulkAllBtn" class="bg-slate-700 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Choose the classes to print"><i class="fas fa-school mr-1"></i>Whole school / choose classes</button>
     <select id="rcPerPage" class="text-sm" style="width:auto" title="How many report cards on each A4 sheet">
      <option value="1">1 card per A4 page</option>
      <option value="2" ${_rcPerPage === 2 ? 'selected' : ''}>2 cards per A4 page (half the paper)</option>
@@ -9455,7 +9505,7 @@ function renderReportCardsTab(){
    <div class="mt-2 pt-2 border-t border-dashed flex flex-wrap items-center gap-2">
     <span class="text-sm font-semibold text-gray-700"><i class="fas fa-file-zipper text-indigo-600 mr-1"></i>Separate PDFs (zip):</span>
     <button id="rcZipClassBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="One PDF per student, named by student, for this class"><i class="fas fa-download mr-1"></i>This class</button>
-    <button id="rcZipAllBtn" class="bg-indigo-800 hover:bg-indigo-900 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="A folder per class, one PDF per student"><i class="fas fa-download mr-1"></i>Whole school</button>
+    <button id="rcZipAllBtn" class="bg-indigo-800 hover:bg-indigo-900 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Choose the classes: a folder per class, one PDF per student"><i class="fas fa-download mr-1"></i>Whole school / choose classes</button>
     <span class="text-xs text-gray-500">One PDF per student, named by student, in a folder per class — ready to send to each parent.</span>
    </div>
   </div>
@@ -9523,8 +9573,7 @@ function attachReportCardsEvents(){
   printBulkReportCards(cls, document.getElementById('rcExam')?.value || '', _rcPerPage);
  });
  document.getElementById('rcBulkAllBtn')?.addEventListener('click', () => {
-  if (!confirm('Print report cards for every student in the school? This can be a large document.')) return;
-  printBulkReportCards('', document.getElementById('rcExam')?.value || '', _rcPerPage);
+  _pickClassesForReportCards('Print report cards — choose classes', list => printBulkReportCards(list, document.getElementById('rcExam')?.value || '', _rcPerPage));
  });
  document.getElementById('rcPerPage')?.addEventListener('change', e => { _rcPerPage = Number(e.target.value) || 1; });
  document.getElementById('rcZipClassBtn')?.addEventListener('click', () => {
@@ -9533,9 +9582,7 @@ function attachReportCardsEvents(){
   downloadReportCardsZip(cls, document.getElementById('rcExam')?.value || '');
  });
  document.getElementById('rcZipAllBtn')?.addEventListener('click', () => {
-  const n = getActiveStudents().length;
-  if (!confirm(`Create a PDF for every student in the school (${n})?\n\nThis takes a few minutes. Keep the tab open until the zip downloads.`)) return;
-  downloadReportCardsZip('', document.getElementById('rcExam')?.value || '');
+  _pickClassesForReportCards('Separate PDFs (zip) — choose classes', list => downloadReportCardsZip(list, document.getElementById('rcExam')?.value || ''));
  });
  document.getElementById('rcLoadBtn')?.addEventListener('click', loadList);
 }
