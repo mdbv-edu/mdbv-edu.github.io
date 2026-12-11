@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-09.49">
+<meta name="mdbv-build" content="2026-12-11.50">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7936,20 +7936,24 @@ async function downloadReportCardsZip(cls, examName){
 }
 
 // Print-dialog settings that keep every page A4 and produce a single PDF.
-function _pdfHelpHTML(count){
+function _pdfHelpHTML(count, two){
  return `<div class="printhelp" style="max-width:190mm;margin:0 auto 14px;background:#fff8e6;border:1px solid #e3b341;border-radius:8px;padding:10px 14px;font:13px/1.55 Arial,sans-serif;color:#3a2a00">
   <b style="color:#7a1e2e">To save${count>1?' all '+count:''} as one PDF, click Print and set:</b>
   <table style="margin-top:6px;border-collapse:collapse;font-size:12.5px">
    <tr><td style="padding:2px 14px 2px 0">Destination</td><td><b>Save as PDF</b> &nbsp;<span style="color:#888">(or pick your printer to print directly)</span></td></tr>
-   <tr><td style="padding:2px 14px 2px 0">Paper size</td><td><b>A4</b></td></tr>
+   <tr><td style="padding:2px 14px 2px 0">Paper size</td><td><b>A4</b>${two ? ' &nbsp;·&nbsp; Layout <b>Landscape</b>' : ''}</td></tr>
    <tr><td style="padding:2px 14px 2px 0">Margins</td><td><b>Default</b></td></tr>
    <tr><td style="padding:2px 14px 2px 0">Scale</td><td><b>100 / Default</b> &nbsp;<span style="color:#888">— not "Fit to page", which shrinks cards unevenly</span></td></tr>
    <tr><td style="padding:2px 14px 2px 0">More settings</td><td>tick <b>Background graphics</b></td></tr>
   </table>
-  ${count>1?`<div style="margin-top:6px;color:#555">You should see <b>${count} pages</b> in the preview — one card per page. If you see more, a card is spilling over; tell the office.</div>`:''}
+  ${count>1?`<div style="margin-top:6px;color:#555">You should see <b>${count} pages</b> in the preview — ${two ? 'two cards side by side on each' : 'one card per page'}. If you see more, a card is spilling over; tell the office.</div>`:''}
  </div>`;
 }
-function printBulkReportCards(cls, examName){
+var _rcPerPage = 1;
+// perPage 2: A4 landscape with two cards side by side, each shrunk to half a sheet (A5),
+// with a dashed line down the middle to cut along.
+function printBulkReportCards(cls, examName, perPage){
+ const two = Number(perPage) === 2;
  let list = getActiveStudents();
  if (cls) list = list.filter(s => String(s.class||'').trim() === cls);
  const clsIdx = x => { const i = ALL_CLASSES.indexOf(String(x.class||'').trim()); return i<0?999:i; };
@@ -7965,6 +7969,20 @@ function printBulkReportCards(cls, examName){
  });
  if (!sheets.length) { alert('None of these students have marks' + (examName ? ' for ' + examName : '') + ' yet.'); return; }
  const label = cls ? (/^\d+$/.test(cls) ? 'Class ' + cls : cls) : 'All Classes';
+ const pages = two ? Math.ceil(sheets.length / 2) : sheets.length;
+ let body = sheets.join('');
+ if (two) { const pairs = []; for (let i = 0; i < sheets.length; i += 2) pairs.push(`<div class="pair">${sheets[i]}${sheets[i + 1] || '<div class="sheet blank"></div>'}</div>`); body = pairs.join(''); }
+ const pairCSS = two ? `
+   @page{size:A4 landscape;margin:6mm}
+   .pair{display:flex;justify-content:space-between;align-items:flex-start;width:285mm;margin:0 auto 24px;position:relative;background:#fff}
+   .pair .sheet{zoom:.7;margin:0}
+   .pair .sheet.blank{visibility:hidden;width:190mm;border:0;box-shadow:none}
+   .pair::after{content:'';position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed #bbb}
+   @media print{
+    .pair{page-break-after:always;break-after:page;margin:0 auto;height:197mm;overflow:hidden}
+    .pair:last-of-type{page-break-after:auto;break-after:auto}
+    .pair .sheet{width:190mm;max-width:190mm;page-break-after:auto;break-after:auto;page-break-inside:avoid}
+   }` : '';
  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Report Cards — ${escapeHTML(label)}</title>
   <style>*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}@page{size:A4 portrait;margin:10mm}${style}
    .bulkbar{position:sticky;top:0;background:#fff;border-bottom:1px solid #ddd;padding:10px;text-align:center;z-index:5;font-family:Arial}
@@ -7972,12 +7990,13 @@ function printBulkReportCards(cls, examName){
    @media print{.bulkbar{display:none!important}
     .sheet{page-break-after:always;break-after:page;margin:0 auto}
     .sheet:last-of-type{page-break-after:auto;break-after:auto}}
+   ${pairCSS}
   </style></head><body>
-  <div class="bulkbar"><b>${sheets.length} report card${sheets.length===1?'':'s'}</b> · ${escapeHTML(label)}${examName?' · '+escapeHTML(examName):' · Consolidated'}
+  <div class="bulkbar"><b>${sheets.length} report card${sheets.length===1?'':'s'}</b>${two ? ` on <b>${pages} A4 sheet${pages===1?'':'s'}</b> (2 per sheet — cut along the dashed line)` : ''} · ${escapeHTML(label)}${examName?' · '+escapeHTML(examName):' · Consolidated'}
    ${skipped.length?` · <span style="color:#b45309">${skipped.length} skipped (no marks)</span>`:''}
    &nbsp; <button class="pr" onclick="window.print()">Print / Save as PDF</button></div>
-  ${_pdfHelpHTML(sheets.length)}
-  ${sheets.join('')}
+  ${_pdfHelpHTML(pages, two)}
+  ${body}
  </body></html>`;
  const w = window.open('', '_blank');
  if (!w) { alert('Please allow pop-ups to print report cards.'); return; }
@@ -9399,6 +9418,10 @@ function renderReportCardsTab(){
     <span class="text-sm font-semibold text-gray-700"><i class="fas fa-layer-group text-emerald-600 mr-1"></i>Print in bulk:</span>
     <button id="rcBulkClassBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Every student in the selected class, one card per page"><i class="fas fa-print mr-1"></i>All report cards for this class</button>
     <button id="rcBulkAllBtn" class="bg-slate-700 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Every student in the school, one card per page"><i class="fas fa-school mr-1"></i>Whole school</button>
+    <select id="rcPerPage" class="text-sm" style="width:auto" title="How many report cards on each A4 sheet">
+     <option value="1">1 card per A4 page</option>
+     <option value="2" ${_rcPerPage === 2 ? 'selected' : ''}>2 cards per A4 page (half the paper)</option>
+    </select>
 
     <span class="text-xs text-gray-500">Uses the exam chosen above. Students with no marks are skipped and counted.</span>
    </div>
@@ -9470,12 +9493,13 @@ function attachReportCardsEvents(){
  document.getElementById('rcBulkClassBtn')?.addEventListener('click', () => {
   const cls = document.getElementById('rcClass')?.value;
   if (!cls) { alert('Pick a class first.'); return; }
-  printBulkReportCards(cls, document.getElementById('rcExam')?.value || '');
+  printBulkReportCards(cls, document.getElementById('rcExam')?.value || '', _rcPerPage);
  });
  document.getElementById('rcBulkAllBtn')?.addEventListener('click', () => {
   if (!confirm('Print report cards for every student in the school? This can be a large document.')) return;
-  printBulkReportCards('', document.getElementById('rcExam')?.value || '');
+  printBulkReportCards('', document.getElementById('rcExam')?.value || '', _rcPerPage);
  });
+ document.getElementById('rcPerPage')?.addEventListener('change', e => { _rcPerPage = Number(e.target.value) || 1; });
  document.getElementById('rcZipClassBtn')?.addEventListener('click', () => {
   const cls = document.getElementById('rcClass')?.value;
   if (!cls) { alert('Pick a class first.'); return; }
