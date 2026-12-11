@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.52">
+<meta name="mdbv-build" content="2026-12-11.53">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7287,7 +7287,9 @@ function _marksPct(rows){
 // Overall percentage for one student for a given exam ("" / null = consolidated, all exams),
 // counting only non-absent marks. Returns null if the student has no marks to score.
 function computeOverallPercent(studentId, examName){
- const rows = getExamMarks().filter(m => m.studentId === studentId && (!examName || m.examName === examName));
+ // A combined result uses the exams ticked on the Report Cards screen, so the merit rank
+ // matches the percentage printed on the same card.
+ const rows = getExamMarks().filter(m => m.studentId === studentId && (examName ? m.examName === examName : (!_rcConsExams || _rcConsExams.includes(m.examName))));
  // Grade-only subjects (Drawing and the like) carry a letter, no marks and no maximum — they
  // must not count toward the percentage, and must not silently add 100 to the denominator.
  const scored = rows.filter(m => (parseInt(m.maxMarks) || 0) > 0);
@@ -7580,16 +7582,34 @@ function _meritRibbonHTML(info){
    <text x="88" y="62" font-family="Arial,sans-serif" font-size="10" fill="${gold}" font-style="italic">Well done — the school is proud of you</text>
   </svg></div>`;
 }
+// Exams in the order the school year runs; any other exam name goes after, by its earliest date.
+const EXAM_YEAR_ORDER = ['Class Test','Unit Test 1','Half Yearly','Unit Test 2','Pre-Board 1','Pre-Board 2','Pre-Board 3','Final Examination'];
+function _sortExams(list, rows){
+ const first = {}; (rows || getExamMarks()).forEach(m => { const d = String(m.date || ''); if (d && (!first[m.examName] || d < first[m.examName])) first[m.examName] = d; });
+ const rank = e => { const i = EXAM_YEAR_ORDER.findIndex(x => x.toLowerCase() === String(e).toLowerCase()); return i < 0 ? 100 : i; };
+ return list.slice().sort((a, b) => rank(a) - rank(b) || String(first[a] || '9999').localeCompare(String(first[b] || '9999')) || String(a).localeCompare(String(b)));
+}
+var _rcConsExams = null;   // exams ticked for the combined report card (null = all)
 function generateReportCard(student, examName, opts){
  const s = student;
  const school = SCHOOL_INFO;
  const returnHTML = !!(opts && opts.returnHTML);   // bulk printing collects the HTML instead of opening a window
- const allMarks = getExamMarks().filter(m => m.studentId === s.id && (!examName || m.examName === examName));
+ // Combined card: only the exams chosen on the Report Cards screen (all of them if none chosen).
+ const pick = !examName ? ((opts && opts.exams) || _rcConsExams) : null;
+ const inPick = m => !pick || pick.includes(m.examName);
+ const allMarks = getExamMarks().filter(m => m.studentId === s.id && (examName ? m.examName === examName : inPick(m)));
  if (allMarks.length === 0) { if (returnHTML) return null; alert(`No marks found for ${s.name}${examName ? ' in '+examName : ''}.`); return; }
 
  const isConsolidated = !examName;
  // For a single exam: group by subject. For consolidated: build a subject × exam matrix.
- const examsInData = [...new Set(allMarks.map(m => m.examName).filter(Boolean))];
+ // The combined card's columns are the exams the whole CLASS sat (so every child in a class
+ // has the same columns), in the school-year order — not whichever exam this child has first.
+ let examsInData = [...new Set(allMarks.map(m => m.examName).filter(Boolean))];
+ if (isConsolidated) {
+  const classIds = new Set(getStudents().filter(x => String(x.class || '') === String(s.class || '')).map(x => x.id));
+  const classMarks = getExamMarks().filter(m => classIds.has(m.studentId) && inPick(m));
+  examsInData = _sortExams([...new Set(classMarks.map(m => m.examName).filter(Boolean).concat(examsInData))], classMarks);
+ }
 
  let totalObtained = 0, totalMax = 0;
  let marksTableHTML = '';
@@ -7613,7 +7633,7 @@ function generateReportCard(student, examName, opts){
    return { ex, obt, max, pct: max>0?Math.round(obt/max*100):0 };
   });
   // Build matrix: row per subject, column per exam (percentage)
-  const head = `<thead><tr><th>Subject</th>${examsInData.map(ex=>`<th class="num">${escapeHTML(ex)}</th>`).join('')}<th class="num">Overall %</th><th class="num">Grade</th></tr></thead>`;
+  const head = `<thead><tr><th>Subject</th>${examsInData.map(ex=>`<th class="num">${escapeHTML(ex)}</th>`).join('')}<th class="num">Overall</th></tr></thead>`;
   const bodyRows = subjects.map(subj => {
    let sObt=0, sMax=0, sAbs=0, sCells=0;
    // A grade-only subject (Drawing and the like) has a letter in each exam and no marks:
@@ -7629,7 +7649,7 @@ function generateReportCard(student, examName, opts){
      if (g && d >= lastDate) { last = g; lastDate = d; }
      return `<td class="num"><b>${escapeHTML(g || '—')}</b></td>`;
     });
-    return `<tr><td>${subj} <span style="font-size:10px;color:#888">(grade)</span></td>${gcells.join('')}<td class="num">—</td><td class="num"><b>${escapeHTML(last)}</b></td></tr>`;
+    return `<tr><td>${subj} <span style="font-size:10px;color:#888">(grade)</span></td>${gcells.join('')}<td class="num"><b>${escapeHTML(last)}</b></td></tr>`;
    }
    const cells = examsInData.map(ex => {
     const rowsForCell = bySubjectExam[subj+'|'+ex];
@@ -7641,16 +7661,17 @@ function generateReportCard(student, examName, opts){
     return `<td class="num">${c.display}/${c.max}</td>`;
    });
    const pct = sMax>0?Math.round(sObt/sMax*100):0;
-   const overallCell = sMax>0 ? pct+'%' : '—';
    const gradeCell = (sCells && sAbs === sCells) ? 'AB' : (sMax>0 ? gradeFromPercent(pct).grade : 'AB');
+   // One "Overall" column: total marks out of the total maximum, then % and grade together.
+   const overallCell = sMax>0 ? `${sObt}/${sMax}<div class="ovl">${pct}% · <b>${gradeCell}</b></div>` : `<b>${gradeCell}</b>`;
    totalObtained+=sObt; totalMax+=sMax;
    if (sMax > 0 && sAbs < sCells) anyPresent = true;
-   return `<tr><td>${subj}</td>${cells.join('')}<td class="num">${overallCell}</td><td class="num"><b>${gradeCell}</b></td></tr>`;
+   return `<tr><td>${subj}</td>${cells.join('')}<td class="num">${overallCell}</td></tr>`;
   }).join('');
   const overallPctTmp = totalMax>0?Math.round(totalObtained/totalMax*100):0;
-  const footCells = examsInData.map(ex => { const et=examTotals.find(e=>e.ex===ex); return `<td class="num">${et.pct}%</td>`; }).join('');
+  const footCells = examsInData.map(ex => { const et=examTotals.find(e=>e.ex===ex); return et && et.max ? `<td class="num">${et.obt}/${et.max}<div class="ovl">${et.pct}%</div></td>` : '<td class="num">—</td>'; }).join('');
   marksTableHTML = `<table>${head}<tbody>${bodyRows}</tbody>
-   <tfoot><tr><td>OVERALL</td>${footCells}<td class="num">${totalMax>0?overallPctTmp+'%':'—'}</td><td class="num">${totalMax>0?gradeFromPercent(overallPctTmp).grade:'—'}</td></tr></tfoot></table>`;
+   <tfoot><tr><td>TOTAL</td>${footCells}<td class="num">${totalMax>0?`${totalObtained}/${totalMax}<div class="ovl">${overallPctTmp}% · ${gradeFromPercent(overallPctTmp).grade}</div>`:'—'}</td></tr></tfoot></table>`;
  } else {
   // SINGLE-EXAM REPORT CARD (e.g. UT1) — focused subject table
   const bySubject = {};
@@ -7692,7 +7713,7 @@ function generateReportCard(student, examName, opts){
  const session = currentSession();
  const photo = s.photo || '';
  const initialsTxt = (s.name||'?').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
- const examTitle = examName ? examName : (examsInData.length > 1 ? 'Consolidated Report (All Exams)' : 'Consolidated Report');
+ const examTitle = examName ? examName : (examsInData.length > 1 ? (pick ? 'Consolidated Report (' + examsInData.map(_examShort).join(' + ') + ')' : 'Consolidated Report (All Exams)') : 'Consolidated Report');
 
  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
  <title>Report Card - ${s.name}</title>
@@ -7717,6 +7738,7 @@ function generateReportCard(student, examName, opts){
   th,td{padding:9px 12px;text-align:left;font-size:13px;border-bottom:1px solid #eee}
   thead th{background:#faf6ef;color:#7a1e2e;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.04em}
   td.num,th.num{text-align:center}
+  td .ovl{font-size:11px;color:#7a1e2e;margin-top:1px;white-space:nowrap}
   tfoot td{font-weight:800;background:#f8f8f8;border-top:2px solid #7a1e2e}
   .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:2px solid #7a1e2e}
   .summary .box{padding:16px;text-align:center;border-right:1px solid #eee}
@@ -7793,7 +7815,7 @@ function generateReportCard(student, examName, opts){
    </div>
    ${showBadge ? _meritRibbonHTML(rankInfo) : ''}
    <div class="remark"><b>Result:</b> ${anyPresent ? (overallPct >= 33 ? 'PASS' : 'NEEDS IMPROVEMENT') : '—'} &nbsp;&bull;&nbsp; <b>Remark:</b> ${anyPresent ? overallGrade.remark + '. ' + (overallPct >= 75 ? 'Keep up the excellent work!' : overallPct >= 50 ? 'Good effort — continue working hard.' : 'More focus and practice recommended.') : 'No marks recorded for this exam.'}</div>
-   <div class="gradekey">Grading: A1 (91-100) &bull; A2 (81-90) &bull; B1 (71-80) &bull; B2 (61-70) &bull; C1 (51-60) &bull; C2 (41-50) &bull; D (33-40) &bull; E (below 33) &bull; AB (Absent)</div>
+   <div class="gradekey">Grading: A1 (91-100) &bull; A2 (81-90) &bull; B1 (71-80) &bull; B2 (61-70) &bull; C1 (51-60) &bull; C2 (41-50) &bull; D (33-40) &bull; E (below 33) &bull; AB (Absent)${isConsolidated && examsInData.length > 1 ? ' &bull; — (no marks entered for that subject in that exam)' : ''}</div>
    <div class="sign">
     <div class="s">Class Teacher</div>
     <div class="s">Principal</div>
@@ -9462,7 +9484,7 @@ function attachTeacherAppraisalEvents(){
 
 function renderReportCardsTab(){
  const marks = getExamMarks();
- const exams = [...new Set(marks.map(m => m.examName).filter(Boolean))];
+ const exams = _sortExams([...new Set(marks.map(m => m.examName).filter(Boolean))], marks);
  const students = getStudents();
  const classes = ALL_CLASSES.filter(c => students.some(s => s.class === c));
  return `<div>
@@ -9491,6 +9513,10 @@ function renderReportCardsTab(){
      <button id="rcLoadBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium w-full"><i class="fas fa-list mr-1"></i>Show Students</button>
     </div>
    </div>
+   <div id="rcConsBox" class="mt-3 flex flex-wrap items-center gap-1.5">
+    <span class="text-xs font-medium text-gray-700 mr-1">Exams in the consolidated card:</span>
+    ${exams.map(e => `<label class="text-xs border rounded-full px-2.5 py-1 cursor-pointer flex items-center gap-1 bg-white"><input type="checkbox" class="w-auto rcConsEx" value="${escapeHTML(e)}" ${!_rcConsExams || _rcConsExams.includes(e) ? 'checked' : ''}>${escapeHTML(e)}</label>`).join('')}
+   </div>
    <div class="mt-3 pt-3 border-t flex flex-wrap items-center gap-2">
     <span class="text-sm font-semibold text-gray-700"><i class="fas fa-layer-group text-emerald-600 mr-1"></i>Print in bulk:</span>
     <button id="rcBulkClassBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium" title="Every student in the selected class, one card per page"><i class="fas fa-print mr-1"></i>All report cards for this class</button>
@@ -9516,6 +9542,14 @@ function renderReportCardsTab(){
 }
 
 function attachReportCardsEvents(){
+ const consBox = document.getElementById('rcConsBox'), examSel = document.getElementById('rcExam');
+ const showCons = () => { if (consBox) consBox.style.display = examSel && examSel.value ? 'none' : 'flex'; };
+ examSel?.addEventListener('change', showCons); showCons();
+ document.querySelectorAll('.rcConsEx').forEach(b => b.addEventListener('change', () => {
+  const all = [...document.querySelectorAll('.rcConsEx')], on = all.filter(x => x.checked).map(x => x.value);
+  if (!on.length) { b.checked = true; alert('Keep at least one exam ticked.'); return; }
+  _rcConsExams = on.length === all.length ? null : on;
+ }));
  const loadList = () => {
   const cls = document.getElementById('rcClass')?.value;
   const exam = document.getElementById('rcExam')?.value;
