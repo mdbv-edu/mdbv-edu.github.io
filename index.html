@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.60">
+<meta name="mdbv-build" content="2026-12-11.61">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -7695,6 +7695,10 @@ function generateReportCard(student, examName, opts){
   const classIds = new Set(getStudents().filter(x => String(x.class || '') === String(s.class || '')).map(x => x.id));
   const classMarks = getExamMarks().filter(m => classIds.has(m.studentId) && inPick(m));
   examsInData = _sortExams([...new Set(classMarks.map(m => m.examName).filter(Boolean).concat(examsInData))], classMarks);
+  // a child admitted after an exam (and with no marks in it) doesn't get that exam's column
+  const adm = String(s.admissionDate || '');
+  if (adm) examsInData = examsInData.filter(ex => allMarks.some(m => m.examName === ex) ||
+   !(classMarks.filter(m => m.examName === ex).reduce((a, m) => String(m.date || '') > a ? String(m.date || '') : a, '') < adm));
  }
 
  let totalObtained = 0, totalMax = 0;
