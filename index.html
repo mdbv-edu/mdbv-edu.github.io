@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.56">
+<meta name="mdbv-build" content="2026-12-11.57">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5619,6 +5619,29 @@ async function applyStudentPatch(patch, progressCb){
   saveSalaryPayments(pays);
   report.applied.push(`${added} salary payment(s) recorded in Expenses/Salary` + (dup ? ` (${dup} already recorded earlier — skipped)` : ''));
  }
+ // 4a) Corrections to saved exam marks: rename a subject or exam, or remove an exact duplicate.
+ //     Each fix names the mark by id and states what it expects to find, so nothing else is touched.
+ if (Array.isArray(patch.examMarkFixes) && patch.examMarkFixes.length) {
+  say('Correcting exam marks…');
+  let marks = getExamMarks(); let changed = 0, removed = 0; const notFound = [];
+  patch.examMarkFixes.forEach(f => {
+   const i = marks.findIndex(m => String(m.id) === String(f.id));
+   const m = i > -1 ? marks[i] : null;
+   const ok = m && Object.keys(f.expect || {}).every(k => String(m[k] == null ? '' : m[k]) === String(f.expect[k] == null ? '' : f.expect[k]));
+   if (!ok) { notFound.push(f.label || f.id); return; }
+   if (f.delete) {
+    // only remove a duplicate whose twin is still there
+    const twin = marks.some((x, j) => j !== i && x.studentId === m.studentId && x.examName === m.examName && x.subject === m.subject && (x.component || '') === (m.component || ''));
+    if (!twin) { notFound.push((f.label || f.id) + ' (no twin left)'); return; }
+    marks.splice(i, 1); removed++; return;
+   }
+   Object.assign(m, f.set || {}); m.fixedAt = new Date().toISOString(); m.fixedBy = (currentUser && currentUser.name) || 'Import'; changed++;
+  });
+  saveExamMarks(marks);
+  if (changed) report.applied.push(`${changed} exam mark(s) corrected`);
+  if (removed) report.applied.push(`${removed} duplicate exam mark(s) removed`);
+  if (notFound.length) report.skipped.push(`${notFound.length} mark correction(s) not applied (already done or changed since): ` + notFound.slice(0, 8).join(', '));
+ }
  // 4b) Admission prospects from village visit registers. A prospect already imported is skipped, unless the
  //     file marks it as a correction (corrects: true): then the details copied from the sheet (name, father,
  //     phone, class…) are replaced, while what the office has done since (stage, follow-up notes) is kept.
@@ -6965,7 +6988,7 @@ const CLASS_SUBJECTS = {
  'LKG':['Drawing','English','Hindi','Mathematics'],
  'UKG':['Drawing','Mathematics','Hindi','English','General Knowledge'],
  '1':['General Knowledge','Drawing','Sanskrit','English','EVS','Hindi','Mathematics','Computer'],
- '2':['EVS','Hindi','English','Mathematics','Computer','General Knowledge','Sanskrit'],
+ '2':['EVS','Hindi','English','Mathematics','Computer','General Knowledge','Sanskrit','Drawing'],
  '3':['English','Hindi','EVS','Mathematics','Computer','Drawing','Reasoning','General Knowledge','Sanskrit'],
  '4':['EVS','Sanskrit','Hindi','English','General Knowledge','Drawing','Mathematics','Computer','Reasoning'],
  '5':['Hindi','Sanskrit','English','Mathematics','EVS','Drawing','Computer','General Knowledge','Reasoning'],
