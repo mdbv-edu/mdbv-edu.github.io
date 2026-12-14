@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-11.62">
+<meta name="mdbv-build" content="2026-12-14.63">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -13780,6 +13780,18 @@ const ONE_TIME_FIXES = {
   if (!['owner','managing_director','trustee','admin','admin_teacher','accountant','accountant_teacher'].some(r => userRoles(currentUser.role).includes(r))) return;
   this._done = true;
   try { _seedFees2027(); } catch (e) { console.warn('fees 2027-28', e); }
+  // A deposit slip edited through the general form lost its "Bank Deposit" category (it became
+  // the first option, "Salary"), so it counted as an expense and the server saw no slip. Put it back.
+  try {
+   const ex = get('expenses'); let n = 0;
+   ex.forEach(e => {
+    if (!e || e._deleted || !Array.isArray(e.depositFor) || e.category === 'Bank Deposit') return;
+    const before = { category: e.category, description: e.description };
+    e.category = 'Bank Deposit'; n++;
+    try { _logAccountingChange('edit', 'expense', before, { category: e.category, description: e.description }, 'Deposit slip category restored to Bank Deposit'); } catch (_) {}
+   });
+   if (n) DB.setAll('expenses', ex);
+  } catch (e) { console.warn('deposit category', e); }
   // Books are paid on top of the composite fee: give back any balance a Book Fee receipt took off
   try {
    const tr = getFeeTransactions(), ss = getStudents(); let n = 0;
@@ -23559,6 +23571,8 @@ function _openTxnEditModal(txnId, txnKind){
  const arr = txnKind === 'receipt' ? getFeeTransactions() : get('expenses');
  const t = arr.find(x => x.id === id);
  if (!t) { alert('Transaction not found'); return; }
+ // A cash deposit (with its slip) is edited in the deposit editor, which keeps it a deposit
+ if (txnKind !== 'receipt' && Array.isArray(t.depositFor) && typeof CASH !== 'undefined' && CASH.openRecord) { CASH.openRecord('', t.id); return; }
  const students = getStudents();
  const banks = get('bankAccounts');
 
@@ -23587,7 +23601,7 @@ function _openTxnEditModal(txnId, txnKind){
    <div><label class="text-xs font-medium">Academic Year</label><select id="txeYear">${academicYearOptions().map(y=>`<option ${t.academicYear===y?'selected':''}>${y}</option>`).join('')}</select></div>
    ${(t.heads && t.heads.length > 1) ? `<div class="md:col-span-2 bg-amber-50 border border-amber-200 rounded p-2 text-xs text-amber-800"><i class="fas fa-list-check mr-1"></i><b>Multi-head receipt:</b> ${t.heads.map(h=>escapeHTML(h.head)+' Rs.'+h.amount).join(' + ')}. Editing the amount here adjusts the total; the split above is kept for the printed receipt.</div>` : ''}
    ` : `
-   <div><label class="text-xs font-medium">Category</label><select id="txeCat">${EXPENSE_CATEGORIES.map(c=>`<option ${t.category===c?'selected':''}>${c}</option>`).join('')}</select></div>
+   <div><label class="text-xs font-medium">Category</label><select id="txeCat">${[...EXPENSE_CATEGORIES, ...(t.category && !EXPENSE_CATEGORIES.includes(t.category) ? [t.category] : [])].map(c=>`<option ${t.category===c?'selected':''}>${escapeHTML(c)}</option>`).join('')}</select></div>
    <div><label class="text-xs font-medium">Vendor</label><input id="txeVendor" value="${(t.vendor||'').replace(/"/g,'&quot;')}"></div>
    <div class="md:col-span-2"><label class="text-xs font-medium">Description</label><input id="txeDesc" value="${(t.description||'').replace(/"/g,'&quot;')}"></div>
    `}
