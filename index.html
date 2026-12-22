@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-22.65">
+<meta name="mdbv-build" content="2026-12-22.66">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -13796,11 +13796,125 @@ function _salStmtLine(t, ym){
  return { t, s, deds, adds, dedTot, addTot, net, b, excluded, exNote, exEvery: excluded && M.exclude !== true, note: M.note || '' };
 }
 function _salaryStatement(ym){
- const all = sortStaffByName(getActiveTeachers()).map(t => _salStmtLine(t, ym));
+ const all = sortStaffByName(getActiveTeachers()).map(t => _salStmtLine(t, ym)).concat(_salExtraLines(ym));
  return { rows: all.filter(r => !r.excluded), out: all.filter(r => r.excluded) };
+}
+// ===== People paid for a month who are not on the staff list =====
+// A former staff member (from the archive) or anyone else — pending salary, salary after resigning,
+// full & final settlement… Kept with the salary records (office only), one entry per person per month.
+const SAL_EXTRA_KIND = 'stmtExtra';
+const SAL_EXTRA_REASONS = ['Pending salary', 'Salary after resignation', 'Full & final settlement', 'Arrears'];
+function _salExtras(ym){ return getPayrollSlips().filter(x => x && !x._deleted && x.kind === SAL_EXTRA_KIND && (!ym || x.ym === ym)); }
+// the id used for payments: the archived staff member's own id, so the payment shows in their history
+function _salExtraTid(x){
+ const t = x.teacherId ? getTeachers().find(y => String(y.id) === String(x.teacherId)) : null;
+ return t && t.archived ? t.id : 'x' + x.id;
+}
+function _salExtraLines(ym){
+ return _salExtras(ym).map(x => {
+  const t0 = x.teacherId ? getTeachers().find(y => String(y.id) === String(x.teacherId)) : null;
+  const amount = Math.max(0, Math.round(Number(x.amount) || 0));
+  const t = { id: _salExtraTid(x), name: x.name || (t0 && t0.name) || 'Unnamed', staffType: t0 ? t0.staffType : '', _extra: x, _former: !!t0 };
+  const why = [x.reason, x.forWhat].filter(Boolean).join(' — ');
+  const s = { extra: true, extraNote: why || 'Added to this month', gross: amount, perDay: 0, deduction: 0, payable: amount, days: '', paidDays: '', presentTotal: '', CL: '', HDL: '', A: '',
+   unpaidDays: 0, paidMonths: '', noSalaryMonth: false };
+  const ob = x.bank && x.bank.acc ? x.bank : null, rb = t0 ? _staffBank(t0) : { name: '', acc: '', ifsc: '' };
+  const b = ob ? { name: String(ob.name || '').trim(), acc: String(ob.acc || '').replace(/\s+/g, ''), ifsc: String(ob.ifsc || '').trim().toUpperCase(), note: ob.note || '', custom: !!t0, every: false }
+               : { ...rb, custom: false };
+  return { t, s, deds: [], adds: [], dedTot: 0, addTot: 0, net: amount, b, excluded: !!x.separate, exNote: x.separate ? 'Paid separately' : '', exEvery: false, note: x.note || '', extra: x };
+ });
+}
+function _salExtraLabel(t){ return t && t._extra ? (t._former ? 'Former staff' : (t._extra.role || 'Not on staff list')) : ''; }
+function openSalaryExtra(ym, recId){
+ if (!canSeeSalary()) return;
+ const rec = recId ? getPayrollSlips().find(x => String(x.id) === String(recId)) : null;
+ const archived = sortStaffByName(getTeachers().filter(t => t.archived));
+ const st = rec ? { from: rec.teacherId ? 'archive' : 'other', tid: rec.teacherId ? String(rec.teacherId) : '', name: rec.name || '', role: rec.role || '', amount: rec.amount || '', reason: rec.reason || '',
+   forWhat: rec.forWhat || '', note: rec.note || '', separate: !!rec.separate, customBank: !!(rec.bank && rec.bank.acc), bank: { name: '', acc: '', ifsc: '', note: '', ...(rec.bank || {}) } }
+  : { from: archived.length ? 'archive' : 'other', tid: '', name: '', role: '', amount: '', reason: SAL_EXTRA_REASONS[0], forWhat: '', note: '', separate: false, bank: { name: '', acc: '', ifsc: '', note: '' } };
+ const tOf = () => st.from === 'archive' && st.tid ? getTeachers().find(t => String(t.id) === st.tid) : null;
+ document.getElementById('salExtraModal')?.remove();
+ const m = document.createElement('div'); m.id = 'salExtraModal';
+ m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10001;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:12px';
+ m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+ const L = t => `<div class="text-xs font-bold uppercase tracking-wide text-gray-500 mb-1">${t}</div>`;
+ const draw = () => {
+  const t = tOf(), rb = t ? _staffBank(t) : null;
+  m.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:520px;width:100%;padding:16px">
+   <div class="flex justify-between items-start mb-3"><div><div class="text-xs text-gray-500">Salary statement · ${_salMonthName(ym)}</div><h3 class="text-lg font-bold">${rec ? 'Edit payment to someone not on the staff list' : 'Add someone not on the staff list'}</h3></div><button data-x class="text-2xl px-2 leading-none">&times;</button></div>
+   <div class="flex gap-2 mb-3">
+    <label class="flex-1 text-sm border rounded-lg px-3 py-2 cursor-pointer ${st.from === 'archive' ? 'border-emerald-500 bg-emerald-50 font-semibold' : ''}"><input type="radio" name="sx_from" value="archive" ${st.from === 'archive' ? 'checked' : ''} class="mr-1">Former staff (archive)</label>
+    <label class="flex-1 text-sm border rounded-lg px-3 py-2 cursor-pointer ${st.from === 'other' ? 'border-emerald-500 bg-emerald-50 font-semibold' : ''}"><input type="radio" name="sx_from" value="other" ${st.from === 'other' ? 'checked' : ''} class="mr-1">Someone else</label></div>
+   ${st.from === 'archive' ? `${L('Person')}<select id="sx_tid" class="w-full border rounded-lg px-2 py-2 text-sm mb-3"><option value="">— choose from archived staff —</option>${archived.map(a => `<option value="${a.id}" ${String(a.id) === st.tid ? 'selected' : ''}>${escapeHTML(a.name)} · ${escapeHTML(staffTypeOf(a))}${salaryOn(a, ym) ? ' · last salary Rs.' + Math.round(salaryOn(a, ym)).toLocaleString('en-IN') : ''}</option>`).join('')}</select>
+     ${archived.length ? '' : '<div class="text-xs text-amber-700 -mt-2 mb-3">No one in the archive yet.</div>'}`
+   : `<div class="grid grid-cols-2 gap-2 mb-3"><div class="col-span-2">${L('Name')}<input id="sx_name" value="${escapeHTML(st.name)}" class="w-full border rounded-lg px-2 py-2 text-sm" placeholder="Full name"></div>
+     <div class="col-span-2">${L('Role (optional)')}<input id="sx_role" value="${escapeHTML(st.role)}" class="w-full border rounded-lg px-2 py-2 text-sm" placeholder="e.g. Substitute teacher, Guard"></div></div>`}
+   <div class="grid grid-cols-2 gap-2 mb-2">
+    <div>${L('Amount to pay (Rs.)')}<input id="sx_amt" value="${escapeHTML(String(st.amount))}" inputmode="numeric" class="w-full border rounded-lg px-2 py-2 text-lg font-bold text-right"></div>
+    <div>${L('For')}<input id="sx_for" value="${escapeHTML(st.forWhat)}" class="w-full border rounded-lg px-2 py-2 text-sm" placeholder="e.g. 12 days of October"></div></div>
+   <div class="flex flex-wrap gap-1.5 mb-3">${SAL_EXTRA_REASONS.map(r => `<button data-sx-r="${escapeHTML(r)}" class="text-xs px-2.5 py-1 rounded-full border ${st.reason === r ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white'}">${escapeHTML(r)}</button>`).join('')}</div>
+   ${L('Bank account')}
+   ${rb && rb.acc && !st.customBank ? `<div class="text-sm mb-1">From their record: <span class="font-mono">${escapeHTML(rb.name || '')} ${escapeHTML(rb.acc)}</span> ${rb.ifsc ? '<span class="font-mono text-gray-500">' + escapeHTML(rb.ifsc) + '</span>' : ''}</div><button data-sx-bank class="text-xs underline text-sky-700 mb-3">Use a different account</button>`
+   : `<div class="grid grid-cols-2 gap-2 mb-3 p-2 rounded-lg bg-sky-50 border border-sky-200">
+     <input id="sx_bn" value="${escapeHTML(st.bank.name || '')}" placeholder="Bank name" class="border rounded px-2 py-1.5 text-sm col-span-2">
+     <input id="sx_ba" value="${escapeHTML(st.bank.acc || '')}" inputmode="numeric" placeholder="Account number" class="border rounded px-2 py-1.5 text-sm font-mono">
+     <input id="sx_bi" value="${escapeHTML(st.bank.ifsc || '')}" placeholder="IFSC" class="border rounded px-2 py-1.5 text-sm font-mono uppercase">
+     <div class="col-span-2 text-[11px] text-gray-500">Leave empty if paid in cash or by a cheque in their name.</div></div>`}
+   <label class="flex items-start gap-2 text-sm mb-3"><input type="checkbox" id="sx_sep" ${st.separate ? 'checked' : ''} class="mt-1"><span>Pay separately (own cheque or cash) — not in the single cheque for all staff</span></label>
+   <input id="sx_note" value="${escapeHTML(st.note)}" placeholder="Note on the statement (optional)" class="w-full border rounded-lg px-2 py-2 text-sm mb-3">
+   <div class="flex justify-between gap-2">${rec ? '<button data-sx-del class="px-3 py-2 rounded-lg text-rose-700 border border-rose-200 text-sm"><i class="fas fa-trash mr-1"></i>Remove</button>' : '<span></span>'}
+    <div class="flex gap-2"><button data-x class="px-4 py-2 rounded-lg bg-gray-200 text-sm">Cancel</button><button data-sx-save class="px-5 py-2 rounded-lg text-white font-semibold" style="background:#047857">${rec ? 'Save' : 'Add to statement'}</button></div></div></div>`;
+  bind();
+ };
+ const grab = () => {
+  const g = id => m.querySelector(id);
+  st.amount = g('#sx_amt').value.replace(/[^\d]/g, '');
+  if (g('#sx_tid')) { const v = g('#sx_tid').value; if (v !== st.tid) { st.tid = v; const t = tOf(); if (t && !st.amount) st.amount = Math.round(salaryOn(t, ym)) || ''; } }
+  if (g('#sx_name')) st.name = g('#sx_name').value; if (g('#sx_role')) st.role = g('#sx_role').value;
+  st.forWhat = g('#sx_for').value; st.note = g('#sx_note').value; st.separate = g('#sx_sep').checked;
+  if (g('#sx_ba')) Object.assign(st.bank, { name: g('#sx_bn').value.trim(), acc: g('#sx_ba').value.replace(/\s+/g, ''), ifsc: g('#sx_bi').value.trim().toUpperCase() });
+ };
+ const bind = () => {
+  m.querySelectorAll('[data-x]').forEach(b => b.onclick = () => m.remove());
+  m.querySelectorAll('input[name="sx_from"]').forEach(r => r.onchange = () => { grab(); st.from = r.value; draw(); });
+  m.querySelector('#sx_tid')?.addEventListener('change', () => { grab(); draw(); });
+  m.querySelectorAll('[data-sx-r]').forEach(b => b.onclick = () => { grab(); st.reason = st.reason === b.dataset.sxR ? '' : b.dataset.sxR; draw(); });
+  m.querySelector('[data-sx-bank]')?.addEventListener('click', () => { grab(); const t = tOf(), rb = t ? _staffBank(t) : {}; st.customBank = true; st.bank = { name: rb.name || '', acc: '', ifsc: '', note: '' }; draw(); m.querySelector('#sx_ba')?.focus(); });
+  m.querySelector('[data-sx-del]')?.addEventListener('click', () => {
+   if (!confirm(`Remove ${rec.name} from the ${_salMonthName(ym)} statement?\n\nAny payment already recorded stays in the Ledger.`)) return;
+   const all = getPayrollSlips(), i = all.findIndex(x => String(x.id) === String(rec.id)); if (i < 0) return;
+   all.splice(i, 1); savePayrollSlips(all);
+   try { _logAccountingChange('delete', 'salary', rec, null, `Removed from salary statement ${_salMonthName(ym)}: ${rec.name}`); } catch (_) {}
+   m.remove(); _salStmtRefresh(); showToast('Removed from the statement');
+  });
+  m.querySelector('[data-sx-save]').onclick = () => {
+   grab();
+   const t = tOf();
+   if (st.from === 'archive' && !t) { alert('Choose the person from the archive.'); return; }
+   const name = st.from === 'archive' ? t.name : String(st.name || '').trim();
+   if (!name) { alert('Enter the name.'); return; }
+   const amount = parseInt(st.amount, 10) || 0;
+   if (amount <= 0) { alert('Enter the amount to pay.'); return; }
+   const bank = st.bank.acc && st.bank.acc.trim() ? { name: st.bank.name, acc: st.bank.acc.trim(), ifsc: st.bank.ifsc, note: '' } : null;
+   if (bank && bank.ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bank.ifsc) && !confirm('The IFSC "' + bank.ifsc + '" does not look right (it should be like SBIN0002319). Save anyway?')) return;
+   const all = getPayrollSlips();
+   const dupe = all.find(x => x && !x._deleted && x.kind === SAL_EXTRA_KIND && x.ym === ym && String(x.id) !== String(rec && rec.id) && (t ? String(x.teacherId) === String(t.id) : String(x.name || '').trim().toLowerCase() === name.toLowerCase()));
+   if (dupe && !confirm(`${name} is already on the ${_salMonthName(ym)} statement (Rs.${Math.round(dupe.amount).toLocaleString('en-IN')}). Add a second entry?`)) return;
+   const x = { ...(rec || { id: Date.now(), kind: SAL_EXTRA_KIND, ym, addedBy: currentUser ? currentUser.name : '', addedAt: new Date().toISOString() }),
+    teacherId: t ? t.id : null, name, role: st.from === 'other' ? String(st.role || '').trim() : '', amount, reason: st.reason, forWhat: String(st.forWhat || '').trim(),
+    note: String(st.note || '').trim(), separate: !!st.separate, bank, month: _salMonthName(ym), teacherName: name, updatedBy: currentUser ? currentUser.name : '', updatedAt: new Date().toISOString() };
+   const i = rec ? all.findIndex(y => String(y.id) === String(rec.id)) : -1;
+   if (i >= 0) all[i] = x; else all.push(x);
+   savePayrollSlips(all);
+   try { _logAccountingChange(rec ? 'edit' : 'create', 'salary', rec || null, { name, amount, reason: x.reason, month: x.month }, `${rec ? 'Changed' : 'Added'} on salary statement ${_salMonthName(ym)}: ${name}`); } catch (_) {}
+   m.remove(); _salStmtRefresh(); showToast(`${name} ${rec ? 'updated' : 'added to the ' + _salMonthName(ym) + ' statement'} ✓`);
+  };
+ };
+ document.body.appendChild(m); draw();
 }
 function _salaryStatementRows(ym){ return _salaryStatement(ym).rows; }
 function _salAttNote(s){
+ if (s && s.extra) return s.extraNote || '';
  return s.noSalaryMonth ? 'No salary in June (11-month staff)' : ([s.notJoined ? `${s.notJoined} days before joining` : '', s.A ? `${s.A} absent` : '', s.clExtra ? `${s.clExtra} CL over limit` : '', s.hdlExtra ? `${s.hdlExtra} HDL over limit` : '', s.unmarked ? `${s.unmarked} day(s) not marked` : ''].filter(Boolean).join(' · ') || 'Full attendance');
 }
 function _salMonthName(ym){ const [yy, mm] = ym.split('-').map(Number); return new Date(yy, mm - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }); }
@@ -14125,7 +14239,7 @@ const SALBATCH = {
     if (x.principal && !on) return '';
     return `<label class="sbRow ${on ? 'on' : ''}"><input type="checkbox" data-sb-tick="${id}" ${on ? 'checked' : ''}>
      <span class="min-w-0 flex-1"><span class="block font-semibold text-[14px] truncate">${escapeHTML(t.name)}</span>
-      <span class="block text-[11.5px] ${paidAmt ? 'text-emerald-700 font-semibold' : 'text-gray-500'}">${paidAmt ? `Already paid ${this.inr(paidAmt)} for ${escapeHTML(this.monthName(st.ym))}` : `${x.r.s.paidDays}/${x.r.s.days} days${(() => { const fa = x.r.deds.filter(d => d.auto).reduce((a, d) => a + d.amount, 0), ot = x.r.dedTot - fa; return (fa ? ' · −' + this.inr(fa) + ' fee adjusted' : '') + (ot ? ' · −' + this.inr(ot) + ' other ded.' : ''); })()}`}${x.r.b.acc ? '' : ' · <span class="text-amber-700">no bank a/c</span>'}</span></span>
+      <span class="block text-[11.5px] ${paidAmt ? 'text-emerald-700 font-semibold' : 'text-gray-500'}">${paidAmt ? `Already paid ${this.inr(paidAmt)} for ${escapeHTML(this.monthName(st.ym))}` : `${x.r.extra ? escapeHTML(_salExtraLabel(x.r.t) + (x.r.s.extraNote ? ' · ' + x.r.s.extraNote : '')) : x.r.s.paidDays + '/' + x.r.s.days + ' days'}${(() => { const fa = x.r.deds.filter(d => d.auto).reduce((a, d) => a + d.amount, 0), ot = x.r.dedTot - fa; return (fa ? ' · −' + this.inr(fa) + ' fee adjusted' : '') + (ot ? ' · −' + this.inr(ot) + ' other ded.' : ''); })()}`}${x.r.b.acc ? '' : ' · <span class="text-amber-700">no bank a/c</span>'}</span></span>
      <input data-sb-amt="${id}" value="${Math.round(Number(st.amt[t.id]) || 0)}" inputmode="numeric" class="sbAmt" ${on ? '' : 'disabled'}></label>`; };
    m.innerHTML = `<style>
      #salBatchModal .sbBox{background:#fff;border-radius:18px;max-width:560px;width:100%;padding:16px}
@@ -14227,8 +14341,9 @@ const SALBATCH = {
  },
  // the Principal (or anyone paid separately): their own cheque, recorded like a normal salary payment
  payOwn(tid, ym, after){
-  const t = getTeachers().find(x => String(x.id) === String(tid)); if (!t) return;
-  const line = _salStmtLine(t, ym);
+  const S0 = _salaryStatement(ym), xl = [...S0.rows, ...S0.out].find(r => r.extra && String(r.t.id) === String(tid));
+  const t = xl ? xl.t : getTeachers().find(x => String(x.id) === String(tid)); if (!t) return;
+  const line = xl || _salStmtLine(t, ym);
   const amt = parseInt(prompt(`${t.name} — salary for ${this.label(ym)}\n\nAmount (Rs.):`, String(line.net))) || 0; if (amt <= 0) return;
   const cheque = (prompt('Cheque number:', '') || '').trim(); if (!cheque) { alert('Cheque number is needed.'); return; }
   const date = this.today(), mn = this.monthName(ym), ay = this.session(ym), salId = Date.now(), expId = salId + 1;
@@ -14267,13 +14382,14 @@ function renderStaffSalaryStatement(ym, inModal){
  const inr = v => 'Rs.' + Math.round(v || 0).toLocaleString('en-IN');
  const tG = rows.reduce((a, r) => a + r.s.gross, 0), tA = rows.reduce((a, r) => a + r.s.deduction, 0), tO = rows.reduce((a, r) => a + r.dedTot, 0), tAdd = rows.reduce((a, r) => a + r.addTot, 0), tN = rows.reduce((a, r) => a + r.net, 0);
  const showAdd = rows.some(r => r.addTot);
- const editBtn = (r, label) => `<button data-salst="edit" data-id="${r.t.id}" data-ym="${ym}" class="text-xs px-2.5 py-1 rounded-lg border border-emerald-300 text-emerald-800 bg-white hover:bg-emerald-50 whitespace-nowrap"><i class="fas fa-pen mr-1"></i>${label || 'Edit'}</button>`;
+ const editBtn = (r, label) => r.extra ? `<button data-salst="extra" data-rec="${r.extra.id}" data-ym="${ym}" class="text-xs px-2.5 py-1 rounded-lg border border-emerald-300 text-emerald-800 bg-white hover:bg-emerald-50 whitespace-nowrap"><i class="fas fa-pen mr-1"></i>${label || 'Edit'}</button>` : `<button data-salst="edit" data-id="${r.t.id}" data-ym="${ym}" class="text-xs px-2.5 py-1 rounded-lg border border-emerald-300 text-emerald-800 bg-white hover:bg-emerald-50 whitespace-nowrap"><i class="fas fa-pen mr-1"></i>${label || 'Edit'}</button>`;
  const list = arr => arr.map(d => `${escapeHTML(d.label || 'Other')} ${inr(d.amount)}`).join(', ');
  return `<div class="bg-white rounded-xl border overflow-hidden" id="salStmtBox">
    <div class="flex flex-wrap justify-between items-center gap-2 px-4 pt-4 pb-2">
     <div><div class="font-bold text-gray-800"><i class="fas fa-money-check-dollar text-emerald-600 mr-1"></i>Salary Statement — ${_salMonthName(ym)}</div>
      <div class="text-xs text-gray-500">Worked out from the attendance register. Tap <b>Edit</b> on a row to add other deductions, use a different bank account, or leave someone out (for example the Principal, paid by a separate cheque).${parseInt(ym.slice(5, 7), 10) === NO_SALARY_MONTH ? ' <b class="text-amber-700">June — only Principal and Manager are paid this month.</b>' : ''}</div></div>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
+     <button data-salst="extra" data-ym="${ym}" class="bg-white border border-emerald-600 text-emerald-800 hover:bg-emerald-50 px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fas fa-user-plus mr-1"></i>Add someone not on the staff list</button>
      <button data-salst="print" data-ym="${ym}" class="bg-slate-700 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fas fa-print mr-1"></i>Print statement (with bank details)</button>
      <button data-salst="xls" data-ym="${ym}" class="bg-green-700 hover:bg-green-800 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fas fa-file-excel mr-1"></i>XLSX</button>
     </div>
@@ -14286,9 +14402,9 @@ function renderStaffSalaryStatement(ym, inModal){
      <th class="px-3 py-2 text-right">Net payable</th><th class="px-3 py-2 text-left">Bank details</th><th class="px-3 py-2 text-left">Note</th><th class="px-3 py-2"></th>
     </tr></thead>
     <tbody>${rows.map(r => { const { t, s } = r; return `<tr class="border-b hover:bg-gray-50 ${s.noSalaryMonth ? 'bg-gray-50 text-gray-400' : ''}">
-      <td class="px-3 py-2 font-medium">${escapeHTML(t.name)}<div class="text-[10px] text-gray-400">${escapeHTML(staffTypeOf(t))} · ${s.paidMonths}-month</div></td>
+      <td class="px-3 py-2 font-medium">${escapeHTML(t.name)}<div class="text-[10px] text-gray-400">${r.extra ? `<span class="px-1.5 rounded bg-violet-100 text-violet-800">${escapeHTML(_salExtraLabel(t))}</span>` : `${escapeHTML(staffTypeOf(t))} · ${s.paidMonths}-month`}</div></td>
       <td class="px-3 py-2 text-right">${inr(s.gross)}</td>
-      <td class="px-3 py-2 text-center font-semibold text-emerald-700">${s.paidDays}<span class="text-gray-400 font-normal">/${s.days}</span></td>
+      <td class="px-3 py-2 text-center font-semibold text-emerald-700">${r.extra ? '<span class="text-gray-400">—</span>' : `${s.paidDays}<span class="text-gray-400 font-normal">/${s.days}</span>`}</td>
       <td class="px-3 py-2 text-center ${s.unpaidDays ? 'text-rose-700 font-semibold' : 'text-gray-400'}">${s.unpaidDays || '-'}</td>
       <td class="px-3 py-2 text-right ${s.deduction ? 'text-rose-700' : 'text-gray-400'}">${s.deduction ? ('-' + inr(s.deduction)) : '-'}</td>
       <td class="px-3 py-2 text-right ${r.dedTot ? 'text-rose-700' : 'text-gray-400'}">${r.dedTot ? `-${inr(r.dedTot)}<div class="text-[10px] text-rose-600/80">${list(r.deds)}</div>` : '-'}</td>
@@ -14306,8 +14422,8 @@ function renderStaffSalaryStatement(ym, inModal){
    ${out.length ? `<div class="border-t bg-amber-50/60 px-4 py-3">
      <div class="text-sm font-semibold text-amber-900 mb-1.5"><i class="fas fa-user-slash mr-1"></i>Not in this statement — paid separately (${out.length})</div>
      ${out.map(r => `<div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-amber-100 last:border-0 text-sm">
-       <span><b>${escapeHTML(r.t.name)}</b> <span class="text-xs text-gray-500">${escapeHTML(staffTypeOf(r.t))}</span> · net ${inr(r.net)}${r.exNote ? ` · <i class="text-gray-600">${escapeHTML(r.exNote)}</i>` : ''}<span class="text-[11px] text-gray-500"> (${r.exEvery ? 'every month' : 'this month'})</span></span>
-       <span class="flex gap-1.5">${editBtn(r)}<button data-salst="back" data-id="${r.t.id}" data-ym="${ym}" class="text-xs px-2.5 py-1 rounded-lg border bg-white hover:bg-gray-50"><i class="fas fa-rotate-left mr-1"></i>Put back</button></span></div>`).join('')}
+       <span><b>${escapeHTML(r.t.name)}</b> <span class="text-xs text-gray-500">${escapeHTML(r.extra ? _salExtraLabel(r.t) : staffTypeOf(r.t))}</span> · net ${inr(r.net)}${r.exNote ? ` · <i class="text-gray-600">${escapeHTML(r.exNote)}</i>` : ''}<span class="text-[11px] text-gray-500"> (${r.exEvery ? 'every month' : 'this month'})</span></span>
+       <span class="flex gap-1.5">${editBtn(r)}${r.extra ? '' : `<button data-salst="back" data-id="${r.t.id}" data-ym="${ym}" class="text-xs px-2.5 py-1 rounded-lg border bg-white hover:bg-gray-50"><i class="fas fa-rotate-left mr-1"></i>Put back</button>`}</span></div>`).join('')}
     </div>` : ''}
   </div>`;
 }
@@ -14452,6 +14568,7 @@ document.addEventListener('click', e => {
  const a = b.dataset.salst, ym = b.dataset.ym || _monthKey();
  if (a === 'edit') openSalaryEdit(b.dataset.id, ym);
  else if (a === 'back') _salStmtPutBack(b.dataset.id, ym);
+ else if (a === 'extra') openSalaryExtra(ym, b.dataset.rec || null);
  else if (a === 'print') printSalaryStatement(ym);
  else if (a === 'xls') exportSalaryStatementExcel(ym);
  else if (a === 'open') openSalaryStatementModal(document.getElementById('salSheetMonth')?.value || ym);
@@ -14493,8 +14610,8 @@ function printSalaryStatement(ym){
   <div class="noprint"><button onclick="window.print()">Print / Save as PDF</button></div>
   <div class="head"><div class="sch">${escapeHTML((SCHOOL_INFO.name || '').toUpperCase())}</div><div class="ttl">Salary Statement — ${escapeHTML(monthName)}</div></div>
   <table><thead><tr><th>#</th><th style="text-align:left">Staff</th><th>Gross</th><th>Paid days</th><th>Leave ded.</th><th>Other ded.</th><th>Net payable</th><th>Bank</th><th>Account number</th><th>IFSC</th></tr></thead>
-  <tbody>${rows.map((r, i) => { const { t, s, b } = r; return `<tr><td class="c">${i + 1}</td><td class="nm">${escapeHTML(t.name || '')}${r.note ? `<div class="dl">${escapeHTML(r.note)}</div>` : ''}</td>
-   <td class="r">${inr(s.gross)}</td><td class="c">${s.paidDays}/${s.days}</td><td class="r">${s.deduction ? '-' + inr(s.deduction) : '-'}</td><td class="r">${other(r)}</td>
+  <tbody>${rows.map((r, i) => { const { t, s, b } = r; return `<tr><td class="c">${i + 1}</td><td class="nm">${escapeHTML(t.name || '')}${r.extra || r.note ? `<div class="dl">${escapeHTML([r.extra ? _salExtraLabel(t) + (s.extraNote ? ': ' + s.extraNote : '') : '', r.note].filter(Boolean).join(' · '))}</div>` : ''}</td>
+   <td class="r">${inr(s.gross)}</td><td class="c">${s.extra ? '—' : s.paidDays + '/' + s.days}</td><td class="r">${s.deduction ? '-' + inr(s.deduction) : '-'}</td><td class="r">${other(r)}</td>
    <td class="r"><b>${s.noSalaryMonth && !r.net ? 'NIL' : inr(r.net)}</b></td>
    <td class="c">${b.acc ? escapeHTML(_bankShort(b.name, b.ifsc) || '-') + (b.custom ? '<span class="cu">*</span>' : '') : '<span class="nf">—</span>'}</td><td class="m">${escapeHTML(b.acc) || '<span class="nf">not on file</span>'}</td><td class="m">${escapeHTML(b.ifsc)}</td></tr>`; }).join('')}</tbody>
   <tfoot><tr><td colspan="2">TOTAL — ${rows.length} staff</td><td class="r">${inr(tG)}</td><td></td><td class="r">${tA ? '-' + inr(tA) : '-'}</td><td class="r">${tO ? (tO > 0 ? '-' : '+') + inr(Math.abs(tO)) : '-'}</td><td class="r">Rs.${inr(tP)}</td><td colspan="3"></td></tr></tfoot></table>
@@ -26034,7 +26151,7 @@ function attachOwnerEvents(){
   t.forEach((tc,idx)=>slips.push({id:Date.now()+idx*1000+Math.floor(Math.random()*1000),teacherId:tc.id,teacherName:tc.name,month:m,amount:tc.salary||0,generatedOn:new Date().toISOString()}));
   savePayrollSlips(slips);showToast('Payroll slips generated for '+t.length+' teachers ('+m+')');
  });
- document.getElementById('viewPayrollHistoryBtn')?.addEventListener('click',()=>{const s=getPayrollSlips();alert(s.length?'Payroll History:\n\n'+s.slice(-10).map(x=>x.month+' - '+x.teacherName+' - Rs.'+x.amount).join('\n'):'No payroll history yet')});
+ document.getElementById('viewPayrollHistoryBtn')?.addEventListener('click',()=>{const s=getPayrollSlips().filter(x=>x.kind!==SAL_EXTRA_KIND);alert(s.length?'Payroll History:\n\n'+s.slice(-10).map(x=>x.month+' - '+x.teacherName+' - Rs.'+x.amount).join('\n'):'No payroll history yet')});
  // "Open Students" shortcut inside the Academic Snapshot card
  document.getElementById('ownerSnapshotStudentsBtn')?.addEventListener('click', () => {
   ownerView = 'students';
