@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-22.68">
+<meta name="mdbv-build" content="2026-12-22.69">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6757,9 +6757,10 @@ function _feePaidRing(s){
 }
 // Fee position of one student, used by the fee filter and the % paid ring.
 function studentFeeStatus(s){
- const fee = Number(s.decidedFees) || Number(s.annualFees) || 0;
+ // the fee decided for the child (as the Students list shows it); the class's fee alone does not count as set
+ const fee = Number(s.decidedFees) || 0;
  const due = Math.max(0, Number(s.feeBalance) || 0);
- if (fee <= 0) return due > 0 ? 'due' : 'nofee';
+ if (fee <= 0) return due > 0 ? 'due' : (s.freeChild ? 'rte' : 'nofee');
  const paid = Math.max(0, fee - due);
  if (due === 0) return 'paid';
  if (paid === 0) return 'unpaid';
@@ -6773,7 +6774,8 @@ const FEE_FILTERS = [
  ['unpaid',    'Nothing paid yet'],
  ['below50',   'Paid under 50%'],
  ['over10k',   'Due over Rs.10,000'],
- ['nofee',     'Fee not set']
+ ['nofee',     'Fee not set'],
+ ['rte',       'RTE – free']
 ];
 // The one place that decides which students the list shows — and therefore what gets
 // printed or exported. Keeping it shared means the printout always matches the screen.
@@ -6804,6 +6806,7 @@ function getFilteredStudents(all){
    if (fs === 'partial' && st !== 'partial') return false;
    if (fs === 'unpaid' && st !== 'unpaid') return false;
    if (fs === 'nofee' && st !== 'nofee') return false;
+   if (fs === 'rte' && st !== 'rte') return false;
    if (fs === 'below50' && !(fee > 0 && (fee - due) / fee < 0.5)) return false;
    if (fs === 'over10k' && !(due > 10000)) return false;
   }
@@ -6965,7 +6968,7 @@ function renderStudentsTab(){
           <div class="st-phone">${tel(s.parentPhone)}${s.alternatePhone?` <span class="text-gray-400">/</span> ${tel(s.alternatePhone)}`:''}</div>
          </td>
          <td class="st-c-num">
-          ${fee>0 ? (due>0 ? `<div class="st-due">Rs.${due.toLocaleString('en-IN')}</div>` : `<div class="st-clear">Cleared</div>`) + `<div class="st-of">of Rs.${fee.toLocaleString('en-IN')}</div>` : '<div class="st-miss">Fee not set</div>'}
+          ${fee>0 ? (due>0 ? `<div class="st-due">Rs.${due.toLocaleString('en-IN')}</div>` : `<div class="st-clear">Cleared</div>`) + `<div class="st-of">of Rs.${fee.toLocaleString('en-IN')}</div>` : (s.freeChild && due<=0 ? '<div class="st-clear">RTE – free</div>' : '<div class="st-miss">Fee not set</div>')}
           ${_feePaidRing(s)}
          </td>
          ${(canSeeSRNumber()||canSeeConfidentialNumbers())?`<td class="st-rec">
@@ -20577,7 +20580,7 @@ function printClassWiseDues(list, filterNote){
    <tbody>${g.sts.map((s, i) => { const fee = n(s.decidedFees), due = n(s.feeBalance), paid = Math.max(0, fee - due);
     return `<tr><td class="c">${i + 1}</td><td class="c">${escapeHTML(String(s.admissionNo || ''))}</td><td class="nm">${escapeHTML(s.name || '')}${manySec && s.section ? ` <span class="tg">(Sec ${escapeHTML(s.section)})</span>` : ''}</td>
      <td>${escapeHTML(s.fatherName || '')}</td><td class="c">${escapeHTML(String(s.parentPhone || ''))}</td><td>${escapeHTML(s.village || '')}</td>
-     <td class="r">${fee ? inr(fee) : '—'}</td><td class="r">${paid ? inr(paid) : '—'}</td><td class="r ${due > 0 ? 'due' : 'clr'}">${due > 0 ? inr(due) : 'Clear'}</td></tr>`; }).join('')}
+     <td class="r">${fee ? inr(fee) : (s.freeChild ? 'RTE' : '—')}</td><td class="r">${paid ? inr(paid) : '—'}</td><td class="r ${due > 0 ? 'due' : 'clr'}">${due > 0 ? inr(due) : (!fee && s.freeChild ? 'RTE – free' : 'Clear')}</td></tr>`; }).join('')}
     <tr class="sub"><td colspan="6" class="r">${escapeHTML(_classLabel(g.cls))} total</td><td class="r">${inr(t.fee)}</td><td class="r">${inr(t.paid)}</td><td class="r">${inr(t.due)}</td></tr></tbody></table></div>`; }).join('');
  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Fee dues — class-wise</title><style>*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;box-sizing:border-box}
   @page{size:210mm 297mm;size:A4 portrait;margin:9mm 8mm}
@@ -20644,7 +20647,7 @@ function printStudentDetailsTable(clsOrList, filterNote){
    <td class="c">${escapeHTML(s.caste||'')}${tags?`<br><span class="tg">${tags}</span>`:''}</td>
    <td class="r">${inr(fee)}</td>
    <td class="r">${inr(paid)}</td>
-   <td class="r ${due>0?'due':''}">${due>0?due.toLocaleString('en-IN'):'Clear'}</td>
+   <td class="r ${due>0?'due':''}">${due>0?due.toLocaleString('en-IN'):(!fee&&s.freeChild?'RTE – free':'Clear')}</td>
   </tr>`;
  };
  const head = `<tr>
@@ -21016,7 +21019,7 @@ function _renderVillageDues(){
    <div class="bg-amber-50 border border-amber-200 p-3 rounded-lg"><div class="text-xs text-amber-700 font-semibold uppercase">Villages</div><div class="text-2xl font-bold text-amber-900 mt-1">${vd.filter(v=>v.village!=='Village not entered').length}</div></div>
    <div class="bg-blue-50 border border-blue-200 p-3 rounded-lg"><div class="text-xs text-blue-700 font-semibold uppercase">Families to visit</div><div class="text-2xl font-bold text-blue-900 mt-1">${nFam}</div></div>
    <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-lg"><div class="text-xs text-emerald-700 font-semibold uppercase">Students with dues</div><div class="text-2xl font-bold text-emerald-900 mt-1">${nStu}</div>
-    <div class="text-[11px] text-emerald-800">${(()=>{let np=0,pp=0,ns=0,od=0;vd.forEach(v=>v.families.forEach(f=>f.members.forEach(s=>{const fee=Number(s.decidedFees)||0,bal=Number(s.feeBalance)||0;if(!fee)ns++;else if(bal<=0)od++;else if(bal>=fee)np++;else pp++;})));return `${pp} part-paid · ${np} nothing paid${od?` · ${od} old dues only`:''}${ns?` · ${ns} fee not set`:''}`;})()}</div></div>
+    <div class="text-[11px] text-emerald-800">${(()=>{let np=0,pp=0,ns=0,od=0;vd.forEach(v=>v.families.forEach(f=>f.members.forEach(s=>{const fee=Number(s.decidedFees)||0,bal=Number(s.feeBalance)||0;if(!fee&&s.freeChild&&bal<=0)return;if(!fee)ns++;else if(bal<=0)od++;else if(bal>=fee)np++;else pp++;})));return `${pp} part-paid · ${np} nothing paid${od?` · ${od} old dues only`:''}${ns?` · ${ns} fee not set`:''}`;})()}</div></div>
   </div>
   <div class="flex flex-wrap gap-2 mb-3 items-center">
    <input id="frVillageSearch" placeholder="Find a village…" class="text-sm" style="width:200px">
@@ -21042,7 +21045,7 @@ function _renderVillageDues(){
         <td class="p-2">${escapeHTML(s.name)}</td>
         <td class="p-2">${escapeHTML(String(s.class))}${s.section?'-'+escapeHTML(s.section):''}</td>
         <td class="p-2">${(()=>{const fee=Number(s.decidedFees)||0,bal=Number(s.feeBalance)||0;
-          if(!fee) return '<span class="pill pill-gray">Fee not set</span>';
+          if(!fee) return s.freeChild&&bal<=0?'<span class="pill pill-green">RTE – free</span>':'<span class="pill pill-gray">Fee not set</span>';
           if(bal<=0) return '<span class="pill pill-amber">Old dues only</span>';
           return bal>=fee?'<span class="pill pill-red">Nothing paid</span>':'<span class="pill pill-blue">Part-paid</span>';})()}</td>
         <td class="p-2 text-right">${(Number(s.decidedFees)||0)?inr(s.decidedFees):'<span class="text-xs text-amber-700">not set</span>'}</td>
