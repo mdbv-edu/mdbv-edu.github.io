@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-14.63">
+<meta name="mdbv-build" content="2026-12-22.64">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5547,7 +5547,14 @@ async function applyStudentPatch(patch, progressCb){
    // A receipt from an outside payer (e.g. the Government's RTE reimbursement) has no student: studentId 0 + payerName.
    const outside = Number(ft.studentId) === 0 && !!String(ft.payerName || '').trim();
    if (!outside && !ids.has(String(ft.studentId))) { miss++; return; }
-   tr.push(Object.assign({ createdAt: new Date().toISOString(), createdBy: (currentUser && currentUser.name) || 'Import', createdByRole: (currentUser && currentUser.role) || '' }, ft));
+   // something the office may already have typed in by hand: same day, same amount, same head → leave it out and say so
+   if (ft.skipIfSameDayAmount) {
+    const hand = tr.find(t => !t._deleted && String(t.date || '').slice(0, 10) === String(ft.date) && Number(t.amount) === Number(ft.amount) && String(t.feeHead || '') === String(ft.feeHead || ''));
+    if (hand) { dup++; report.skipped.push(`Not added (already recorded): ${ft.payerName || ft.feeHead} ${ft.date} Rs ${Number(ft.amount).toLocaleString('en-IN')}`); return; }
+   }
+   const rec = Object.assign({ createdAt: new Date().toISOString(), createdBy: (currentUser && currentUser.name) || 'Import', createdByRole: (currentUser && currentUser.role) || '' }, ft);
+   delete rec.skipIfSameDayAmount;
+   tr.push(rec);
    added++;
   });
   saveFeeTransactions(tr);
