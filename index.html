@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-22.66">
+<meta name="mdbv-build" content="2026-12-22.67">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -20529,6 +20529,83 @@ function printStaffKYCBulk(which){
 // All students in one table — the "single block" view, one row per student.
 // Pass either a class name (old behaviour) or an already-filtered, already-sorted list of
 // students — the Students tab passes exactly what is on screen, in the order shown.
+// "Print these N" on the Students page: fee dues (class by class) or the full details sheet.
+function _askStudentPrintKind(def, go){
+ document.getElementById('stuPrintAsk')?.remove();
+ const m = document.createElement('div'); m.id = 'stuPrintAsk';
+ m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+ const opt = (k, icon, t, d) => `<button data-k="${k}" style="display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;padding:12px 14px;margin-bottom:8px;border-radius:12px;border:2px solid ${def === k ? '#7a1e2e' : '#e5e7eb'};background:${def === k ? '#fdf2f4' : '#fff'};cursor:pointer">
+   <i class="fas fa-${icon}" style="color:#7a1e2e;font-size:20px;margin-top:2px"></i><span><b style="font-size:15px">${t}</b><br><span style="font-size:12.5px;color:#555">${d}</span></span></button>`;
+ m.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:420px;width:100%;padding:16px">
+   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:16px">What do you want to print?</b><button data-x style="font-size:22px;padding:0 6px;background:none;border:0;cursor:pointer">&times;</button></div>
+   ${opt('dues', 'indian-rupee-sign', 'Fee dues — class by class', 'A4 upright. A summary of all classes first, then each class in its own block with its total.')}
+   ${opt('details', 'table', 'Full student details', 'A4 sideways. Name, parents, phone, address, Aadhaar, category and fees, class by class.')}</div>`;
+ m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-x]')) { m.remove(); return; } const b = e.target.closest('[data-k]'); if (b) { m.remove(); go(b.dataset.k); } });
+ document.body.appendChild(m);
+}
+// Students grouped by class, in the school's class order; inside a class the order on screen is kept.
+function _groupByClass(list){
+ const idx = c => { const i = ALL_CLASSES.indexOf(String(c || '').trim()); return i < 0 ? 999 : i; };
+ const map = new Map();
+ list.forEach(s => { const k = String(s.class || '').trim() || '—'; if (!map.has(k)) map.set(k, []); map.get(k).push(s); });
+ return [...map.entries()].sort((a, b) => idx(a[0]) - idx(b[0]) || a[0].localeCompare(b[0])).map(([cls, sts]) => ({ cls, sts }));
+}
+const _PRINT_CLASS_CSS = `
+  .cls{margin-top:10px;break-inside:auto}
+  .cls table{width:100%;border-collapse:collapse}
+  .band th{background:#7a1e2e!important;color:#fff;font-size:12px;text-align:left;padding:5px 8px;border:1px solid #7a1e2e}
+  .band .bx{float:right;font-weight:normal;font-size:10.5px}
+  .cls tbody tr:nth-child(even) td{background:#faf6f7}
+  .sub td{background:#f3e8eb!important;font-weight:bold;border-top:1.5px solid #7a1e2e}
+  .newpage .cls{break-before:page}.newpage .cls:first-of-type{break-before:auto}
+  .tools{text-align:center;margin:8px 0;font-size:13px}.tools label{margin-left:14px;cursor:pointer}`;
+function printClassWiseDues(list, filterNote){
+ if (!list || !list.length) { alert('No students match these filters.'); return; }
+ const n = v => Math.round(Number(v) || 0), inr = v => n(v).toLocaleString('en-IN');
+ const groups = _groupByClass(list);
+ const sum = sts => sts.reduce((a, s) => { const fee = n(s.decidedFees), due = n(s.feeBalance); a.fee += fee; a.due += due; a.paid += Math.max(0, fee - due); a.owe += due > 0 ? 1 : 0; return a; }, { fee: 0, paid: 0, due: 0, owe: 0 });
+ const G = sum(list);
+ const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+ const summary = `<table class="sum"><thead><tr><th>Class</th><th class="c">Students</th><th class="c">Owe fees</th><th class="r">Fee to be paid</th><th class="r">Paid</th><th class="r">Due</th></tr></thead><tbody>
+   ${groups.map(g => { const t = sum(g.sts); return `<tr><td><b>${escapeHTML(_classLabel(g.cls))}</b></td><td class="c">${g.sts.length}</td><td class="c">${t.owe}</td><td class="r">${inr(t.fee)}</td><td class="r">${inr(t.paid)}</td><td class="r due">${inr(t.due)}</td></tr>`; }).join('')}</tbody>
+   <tfoot><tr><td>All classes</td><td class="c">${list.length}</td><td class="c">${G.owe}</td><td class="r">${inr(G.fee)}</td><td class="r">${inr(G.paid)}</td><td class="r">Rs.${inr(G.due)}</td></tr></tfoot></table>`;
+ const blocks = groups.map(g => { const t = sum(g.sts);
+  return `<div class="cls"><table>
+   <thead><tr class="band"><th colspan="9">${escapeHTML(_classLabel(g.cls))}<span class="bx">${g.sts.length} student${g.sts.length === 1 ? '' : 's'} · ${t.owe} owe · due <b>Rs.${inr(t.due)}</b></span></th></tr>
+    <tr><th class="c">#</th><th class="c">Adm No</th><th>Student</th><th>Father</th><th class="c">Phone</th><th>Village</th><th class="r">Fee</th><th class="r">Paid</th><th class="r">Due</th></tr></thead>
+   <tbody>${g.sts.map((s, i) => { const fee = n(s.decidedFees), due = n(s.feeBalance), paid = Math.max(0, fee - due);
+    return `<tr><td class="c">${i + 1}</td><td class="c">${escapeHTML(String(s.admissionNo || ''))}</td><td class="nm">${escapeHTML(s.name || '')}${s.section ? ` <span class="tg">(${escapeHTML(s.section)})</span>` : ''}</td>
+     <td>${escapeHTML(s.fatherName || '')}</td><td class="c">${escapeHTML(String(s.parentPhone || ''))}</td><td>${escapeHTML(s.village || '')}</td>
+     <td class="r">${fee ? inr(fee) : '—'}</td><td class="r">${paid ? inr(paid) : '—'}</td><td class="r ${due > 0 ? 'due' : 'clr'}">${due > 0 ? inr(due) : 'Clear'}</td></tr>`; }).join('')}
+    <tr class="sub"><td colspan="6" class="r">${escapeHTML(_classLabel(g.cls))} total</td><td class="r">${inr(t.fee)}</td><td class="r">${inr(t.paid)}</td><td class="r">${inr(t.due)}</td></tr></tbody></table></div>`; }).join('');
+ const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Fee dues — class-wise</title><style>*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;box-sizing:border-box}
+  @page{size:210mm 297mm;size:A4 portrait;margin:9mm 8mm}
+  body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;font-size:10px}
+  .head{text-align:center;border-bottom:2px solid #7a1e2e;padding-bottom:4px;margin-bottom:6px}
+  .sch{font-size:15px;font-weight:bold;color:#7a1e2e}.ttl{font-size:13px;font-weight:bold;margin-top:2px}
+  .meta{font-size:9.5px;color:#555;display:flex;justify-content:space-between;margin-bottom:6px}
+  table{width:100%;border-collapse:collapse}
+  th,td{border:1px solid #b9b9b9;padding:3px 4px;font-size:9.6px;vertical-align:top}
+  th{background:#efefef;font-weight:bold}
+  .c{text-align:center}.r{text-align:right}.nm{font-weight:bold}.tg{font-weight:normal;color:#666}
+  .due{color:#b3261e;font-weight:bold}.clr{color:#15803d}
+  .sum{width:70%;margin:0 auto 4px}.sum tfoot td{background:#f3e8eb;font-weight:bold}
+  tr{break-inside:avoid}thead{display:table-header-group}
+  ${_PRINT_CLASS_CSS}
+  .sign{margin-top:16px;display:flex;justify-content:space-between;font-size:10px}
+  button{padding:7px 16px;border:none;border-radius:5px;background:#7a1e2e;color:#fff;cursor:pointer}
+  @media print{.tools{display:none}}</style></head><body>
+  <div class="tools"><button onclick="window.print()">Print / Save as PDF</button><label><input type="checkbox" onchange="document.body.classList.toggle('newpage',this.checked)"> Each class on a new page</label></div>
+  <div class="head"><div class="sch">${escapeHTML((SCHOOL_INFO.name || '').toUpperCase())}</div><div class="ttl">Fee Dues — Class-wise</div></div>
+  <div class="meta"><div>Session ${escapeHTML(currentSession())} · ${list.length} student${list.length === 1 ? '' : 's'} in ${groups.length} class${groups.length === 1 ? '' : 'es'}${filterNote ? ` · <b>${escapeHTML(filterNote)}</b>` : ''}</div><div>Printed ${today}</div></div>
+  ${groups.length > 1 ? summary : ''}
+  ${blocks}
+  <div class="sign"><div>Prepared by ____________</div><div>Verified by ____________</div><div>Principal ____________</div></div>
+ </body></html>`;
+ const w = window.open('', '_blank');
+ if (!w) { alert('Please allow pop-ups to print.'); return; }
+ w.document.write(html); w.document.close();
+}
 function printStudentDetailsTable(clsOrList, filterNote){
  const given = Array.isArray(clsOrList);
  const cls = given ? '' : (clsOrList || '');
@@ -20543,7 +20620,8 @@ function printStudentDetailsTable(clsOrList, filterNote){
  const n = v => Math.round(Number(v)||0);
  const inr = v => n(v) ? n(v).toLocaleString('en-IN') : '—';
  let totFee=0, totPaid=0, totDue=0;
- const rows = list.map((s,i) => {
+ const ncol = 16+(sr?1:0)+(conf?1:0);
+ const rowOf = (s,i) => {
   const fee=n(s.decidedFees), due=n(s.feeBalance), paid=Math.max(0,fee-due);
   totFee+=fee; totPaid+=paid; totDue+=due;
   const tags=[s.bpl?'BPL':'',s.cwsn?'CWSN':'',s.freeChild?'RTE':''].filter(Boolean).join(', ');
@@ -20567,12 +20645,26 @@ function printStudentDetailsTable(clsOrList, filterNote){
    <td class="r">${inr(paid)}</td>
    <td class="r ${due>0?'due':''}">${due>0?due.toLocaleString('en-IN'):'Clear'}</td>
   </tr>`;
+ };
+ const head = `<tr>
+   <th class="c">#</th><th class="c">Adm No</th>${sr?'<th class="c">SR No</th>':''}${conf?'<th class="c">UDISE/PEN</th>':''}
+   <th>Name</th><th class="c">Class</th><th class="c">Roll</th><th class="c">DOB</th><th class="c">Gender</th>
+   <th>Father</th><th>Mother</th><th class="c">Phone</th><th>Village / Address</th><th class="c">Aadhaar</th><th class="c">Category</th>
+   <th class="r">Fee to be Paid</th><th class="r">Paid</th><th class="r">Fee Due</th></tr>`;
+ const groups = _groupByClass(list);
+ const blocks = groups.map(g => {
+  const f0=totFee, p0=totPaid, d0=totDue;
+  const body = g.sts.map((s,i) => rowOf(s,i)).join('');
+  return `<div class="cls"><table><thead><tr class="band"><th colspan="${ncol}">${escapeHTML(_classLabel(g.cls))}<span class="bx">${g.sts.length} student${g.sts.length===1?'':'s'} · due Rs.${(totDue-d0).toLocaleString('en-IN')}</span></th></tr>${head}</thead>
+   <tbody>${body}<tr class="sub"><td colspan="${ncol-3}" class="r">${escapeHTML(_classLabel(g.cls))} total (${g.sts.length})</td><td class="r">${(totFee-f0).toLocaleString('en-IN')}</td><td class="r">${(totPaid-p0).toLocaleString('en-IN')}</td><td class="r">${(totDue-d0).toLocaleString('en-IN')}</td></tr></tbody></table></div>`;
  }).join('');
  const title = given ? 'Student Details' : (cls ? `Student Details — ${/^\d+$/.test(cls)?'Class '+cls:cls}` : 'Student Details — All Classes');
  const today = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escapeHTML(title)}</title><style>*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
-  @page{size:A4 landscape;margin:7mm}*{box-sizing:border-box}
+  @page{size:297mm 210mm;size:A4 landscape;margin:7mm}*{box-sizing:border-box}
   body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;font-size:9px}
+  ${_PRINT_CLASS_CSS}
+  .band th{font-size:11px}
   .head{text-align:center;border-bottom:2px solid #7a1e2e;padding-bottom:4px;margin-bottom:6px}
   .sch{font-size:15px;font-weight:bold;color:#7a1e2e}.ttl{font-size:12px;font-weight:bold;margin-top:2px}
   .meta{font-size:9px;color:#555;display:flex;justify-content:space-between;margin-bottom:5px}
@@ -20585,19 +20677,13 @@ function printStudentDetailsTable(clsOrList, filterNote){
   tr{page-break-inside:avoid}
   .sign{margin-top:14px;display:flex;justify-content:space-between;font-size:9px}
   .noprint{text-align:center;margin:8px 0}button{padding:7px 16px;border:none;border-radius:5px;background:#7a1e2e;color:#fff;cursor:pointer}
-  @media print{.noprint{display:none}thead{display:table-header-group}}</style></head><body>
-  <div class="noprint"><button onclick="window.print()">Print / Save as PDF</button></div>
+  @media print{.noprint,.tools{display:none}thead{display:table-header-group}}</style></head><body>
+  <div class="tools"><button onclick="window.print()">Print / Save as PDF</button>${groups.length>1?'<label><input type="checkbox" onchange="document.body.classList.toggle(\'newpage\',this.checked)"> Each class on a new page</label>':''}</div>
   <div class="head"><div class="sch">${escapeHTML((SCHOOL_INFO.name||'').toUpperCase())}</div><div class="ttl">${escapeHTML(title)}</div></div>
-  <div class="meta"><div>Session: ${escapeHTML(currentSession())} · ${list.length} student${list.length===1?'':'s'}${filterNote?` · <b>${escapeHTML(filterNote)}</b>`:''}</div><div>Printed: ${today}</div></div>
-  <table><thead><tr>
-   <th class="c">#</th><th class="c">Adm No</th>${sr?'<th class="c">SR No</th>':''}${conf?'<th class="c">UDISE/PEN</th>':''}
-   <th>Name</th><th class="c">Class</th><th class="c">Roll</th><th class="c">DOB</th><th class="c">Gender</th>
-   <th>Father</th><th>Mother</th><th class="c">Phone</th><th>Village / Address</th><th class="c">Aadhaar</th><th class="c">Category</th>
-   <th class="r">Fee to be Paid</th><th class="r">Paid</th><th class="r">Fee Due</th>
-  </tr></thead><tbody>${rows}</tbody>
-  <tfoot><tr><td colspan="${13+(sr?1:0)+(conf?1:0)}" class="r">TOTAL (${list.length})</td>
-   <td class="r">${totFee.toLocaleString('en-IN')}</td><td class="r">${totPaid.toLocaleString('en-IN')}</td><td class="r">${totDue.toLocaleString('en-IN')}</td></tr></tfoot>
-  </table>
+  <div class="meta"><div>Session: ${escapeHTML(currentSession())} · ${list.length} student${list.length===1?'':'s'}${groups.length>1?' in '+groups.length+' classes':''}${filterNote?` · <b>${escapeHTML(filterNote)}</b>`:''}</div><div>Printed: ${today}</div></div>
+  ${blocks}
+  ${groups.length>1?`<table style="margin-top:8px"><tfoot><tr><td class="r">ALL CLASSES — TOTAL (${list.length})</td>
+   <td class="r" style="width:70px">${totFee.toLocaleString('en-IN')}</td><td class="r" style="width:60px">${totPaid.toLocaleString('en-IN')}</td><td class="r" style="width:60px">${totDue.toLocaleString('en-IN')}</td></tr></tfoot></table>`:''}
   <div class="sign"><div>Prepared by ____________</div><div>Verified by ____________</div><div>Principal ____________</div></div>
  </body></html>`;
  const w = window.open('', '_blank');
@@ -26510,7 +26596,12 @@ function attachStudentsTabEvents(){
  document.querySelectorAll('.kycPrintBtn').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();printStudentKYC(b.dataset.id);}));
  // Bulk KYC honours the class filter currently applied on screen
  document.getElementById('printStudentKycBtn')?.addEventListener('click',()=>{
-  printStudentDetailsTable(getFilteredStudents(), describeStudentFilter());
+  const f = studentFilter || {};
+  const duesLike = f.category==='feeDue' || (f.fee && f.fee!=='all') || f.sort==='dueDesc' || f.sort==='dueAsc';
+  _askStudentPrintKind(duesLike ? 'dues' : 'details', kind => {
+   if (kind === 'dues') printClassWiseDues(getFilteredStudents(), describeStudentFilter());
+   else printStudentDetailsTable(getFilteredStudents(), describeStudentFilter());
+  });
  });
  document.getElementById('studentFeeFilter')?.addEventListener('change', e => { studentFilter.fee = e.target.value; refresh(); });
  document.getElementById('xlsStudentKycBtn')?.addEventListener('click',()=>{
