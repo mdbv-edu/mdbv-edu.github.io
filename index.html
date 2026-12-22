@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-22.64">
+<meta name="mdbv-build" content="2026-12-22.65">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -2634,6 +2634,14 @@ function _objDiff(oldO, newO){
  }
  return patch;
 }
+// A server time ("2026-12-22T07:30:12.123456+00:00") as a number of microseconds, for comparing.
+function _tsKey(s){
+ if (!s) return 0;
+ const m = String(s).match(/^(.*?T\d\d:\d\d:\d\d)(?:\.(\d+))?(.*)$/);
+ if (!m) { const t = Date.parse(s); return isNaN(t) ? 0 : t * 1000; }
+ const base = Date.parse(m[1] + (m[3] || 'Z'));
+ return isNaN(base) ? 0 : base * 1000 + Number(String(m[2] || '').padEnd(6, '0').slice(0, 6));
+}
 function _objApplyPatch(obj, patch){
  const out = Object.assign({}, _isPlainObj(obj) ? obj : {});
  for (const k of Object.keys(patch || {})) {
@@ -2941,6 +2949,7 @@ const DB = {
   const bucket = isPrivate ? this.PRIVATE_BUCKET : this.STORAGE_BUCKET;
   const { error } = await sb.storage.from(bucket).upload(path, file, {
    upsert: false,
+   cacheControl: '31536000',          // the name never changes for new content, so a phone keeps its copy for a year
    contentType: file.type || 'application/octet-stream'
   });
   if (error) {
@@ -3048,6 +3057,18 @@ const DB = {
    if (!patch || !Object.keys(patch).length) return { count: 0, table: sqlTable };
    try {
     let merged;
+    // file 07: save the change and get back only a receipt, not the whole document (~0.7 MB for attendance)
+    if (!this._noLiteMerge && sqlTable !== 'wa_config') {
+     const { error: le } = await sb.rpc('mdbv_merge_object_lite', { p_table: sqlTable, p_patch: patch });
+     if (!le) {
+      // bring in what others saved meanwhile — only their changes, not the whole document
+      setTimeout(() => { if (!this._pendingTables.size) this.pullTable(jsTable, { delta: true }).catch(() => {}); }, 300);
+      return { count: 1, table: sqlTable };
+     }
+     const lm = (le.message || '') + ' ' + (le.code || '');
+     if (/mdbv_merge_object_lite|PGRST202|could not find the function|does not exist/i.test(lm)) this._noLiteMerge = true;
+     else throw new Error(`${sqlTable}: ${le.message}`);
+    }
     const { data, error } = await sb.rpc('mdbv_merge_object', { p_table: sqlTable, p_patch: patch });
     if (error) {
      const m = (error.message || '') + ' ' + (error.code || '');
@@ -3131,23 +3152,36 @@ const DB = {
  },
 
  // Pull a single table FROM cloud into local
- async pullTable(jsTable) {
+ async pullTable(jsTable, opts) {
   const meta = DB_SCHEMA[jsTable];
   if (!meta) throw new Error(`Unknown table: ${jsTable}`);
   const sb = this._supabase();
   const sqlTable = this._sqlTable(jsTable);
   const epoch0 = this._epoch[jsTable] || 0;
+  // A refresh first tries to fetch only what changed since this browser's last download (saves data:
+  // the free Supabase plan allows 5 GB of downloads a month). Anything unexpected → the full table, as before.
+  if (opts && opts.delta && this._sessionKind === 'staff' && meta.type !== 'scalar') {
+   try {
+    const r = meta.type === 'array' ? await this._pullRowsChanged(jsTable, opts) : await this._pullObjectChanges(jsTable, opts);
+    if (r) return r;
+   } catch (e) { console.warn('delta pull ' + jsTable, e); }
+  }
 
   if (meta.type === 'array') {
    // Supabase returns at most 1000 rows per request. Without paging, a table larger than that
    // came back truncated and setAll() then wiped the rest — page through it instead.
    const PAGE = 1000;
    const arr = [];
+   let cols = this._noDelta[sqlTable] ? 'data' : 'data,updated_at', maxAt = '';
    for (let from = 0; ; from += PAGE) {
-    const { data: rows, error } = await sb.from(sqlTable).select('data').range(from, from + PAGE - 1);
+    let { data: rows, error } = await sb.from(sqlTable).select(cols).range(from, from + PAGE - 1);
+    if (error && cols !== 'data' && /updated_at/i.test(error.message || '')) {
+     this._noDelta[sqlTable] = true; cols = 'data';
+     ({ data: rows, error } = await sb.from(sqlTable).select(cols).range(from, from + PAGE - 1));
+    }
     if (error) throw new Error(`${sqlTable}: ${error.message}`);
     const batch = rows || [];
-    batch.forEach(r => arr.push(r.data));
+    batch.forEach(r => { arr.push(r.data); if (r.updated_at && _tsKey(r.updated_at) > _tsKey(maxAt)) maxAt = r.updated_at; });
     if (batch.length < PAGE) break;
     if (from > 200000) break;               // hard stop, should never be reached
    }
@@ -3165,17 +3199,21 @@ const DB = {
    }
    this._writeRemote(() => this.setAll(jsTable, merged));
    this._seenIds[jsTable] = new Set(cloudIds);
+   this._setDelta(sqlTable, maxAt ? { at: maxAt } : null);
    return { count: arr.length, table: sqlTable };
   }
 
   if (meta.type === 'object') {
-   const { data: rows, error } = await sb.from(sqlTable).select('data').eq('id', 1).limit(1);
+   const logHead = this._sessionKind === 'staff' ? await this._objLogHead(sqlTable) : null;   // before the download: a save in between is fetched again, harmlessly
+   let { data: rows, error } = await sb.from(sqlTable).select(this._noDelta[sqlTable] ? 'data' : 'data,updated_at').eq('id', 1).limit(1);
+   if (error && /updated_at/i.test(error.message || '')) { this._noDelta[sqlTable] = true; ({ data: rows, error } = await sb.from(sqlTable).select('data').eq('id', 1).limit(1)); }
    if (error) throw new Error(`${sqlTable}: ${error.message}`);
    if ((this._epoch[jsTable] || 0) !== epoch0) return { count: 1, table: sqlTable, skipped: true };
    if (rows && rows[0]) {
     const pending = this._objPatches[jsTable];
     const obj = pending ? _objApplyPatch(rows[0].data, pending) : rows[0].data;
     this._writeRemote(() => this.setObject(jsTable, obj));
+    this._setDelta(sqlTable, rows[0].updated_at ? { at: rows[0].updated_at, log: logHead } : null);
     return { count: 1, table: sqlTable };
    }
    return { count: 0, table: sqlTable };
@@ -3217,10 +3255,122 @@ const DB = {
  // the database first says which tables changed since this phone last downloaded them (file 04 on
  // Supabase), and only those come down — reopening the app or the 90-second refresh then costs
  // almost nothing. Without file 04 everything is downloaded, as before.
+ // ── Downloading only what changed (rows by their server time "updated_at"; shared documents
+ //    such as attendance by the list of small changes kept by file 07 on Supabase) ──
+ _DELTA_KEY: 'mdbv_delta',
+ _noDelta: {},            // tables where this did not work this session → always the full table
+ _noObjLog: false,        // file 07 not installed yet
+ _deltaStrikes: {},
+ _countTick: {},
+ _loadDelta(){ try { return JSON.parse(localStorage.getItem(this._DELTA_KEY) || '{}') || {}; } catch (_) { return {}; } },
+ _setDelta(sqlTable, v){
+  try { const d = this._loadDelta(); if (v) d[sqlTable] = v; else delete d[sqlTable]; localStorage.setItem(this._DELTA_KEY, JSON.stringify(d)); } catch (_) {}
+ },
+ async _pullRowsChanged(jsTable, opts){
+  const sqlTable = this._sqlTable(jsTable);
+  if (this._noDelta[sqlTable]) return null;
+  const st = this._loadDelta()[sqlTable];
+  if (!st || !st.at) return null;
+  const sb = this._supabase(), epoch0 = this._epoch[jsTable] || 0;
+  const since = new Date(_tsKey(st.at) / 1000 - 5000).toISOString();       // 5 seconds' overlap, for a save still finishing
+  const got = []; let maxAt = st.at;
+  for (let from = 0; ; from += 1000) {
+   const { data: rows, error } = await sb.from(sqlTable).select('data,updated_at').gt('updated_at', since).order('updated_at').range(from, from + 999);
+   if (error) { this._noDelta[sqlTable] = true; return null; }
+   (rows || []).forEach(r => { if (r && r.data) got.push(r.data); if (r && r.updated_at && _tsKey(r.updated_at) > _tsKey(maxAt)) maxAt = r.updated_at; });
+   if (!rows || rows.length < 1000) break;
+   if (from >= 5000) return null;                                       // a very large change: the full table is simpler
+  }
+  // Rows deleted elsewhere show up as a different count. Without the "which tables changed" check
+  // (file 04/07) this is asked only every 5th time when nothing new came, to keep requests down.
+  const nth = this._countTick[sqlTable] = (this._countTick[sqlTable] || 0) + 1;
+  if (!got.length && !(opts && opts.sigChanged) && nth % 5 !== 1) return { count: 0, table: sqlTable, delta: true };
+  const { count, error: ce } = await sb.from(sqlTable).select('id', { count: 'exact', head: true });
+  if (ce || typeof count !== 'number') { this._noDelta[sqlTable] = true; return null; }
+  if ((this._epoch[jsTable] || 0) !== epoch0) return { count: got.length, table: sqlTable, skipped: true };
+  const ch = this._rowChanges[jsTable] || { up: new Set(), del: new Set() };
+  const cur = this.getAll(jsTable);
+  const seen = this._seenIds[jsTable] || new Set(cur.map(r => String(r && r.id)));
+  const map = new Map();
+  cur.forEach(r => { if (r && r.id != null) map.set(String(r.id), r); });
+  got.forEach(r => { if (!r || r.id == null) return; const id = String(r.id); if (ch.up.has(id) || ch.del.has(id)) return; map.set(id, r); });
+  const newHere = id => ch.up.has(id) && !seen.has(id);                 // made here, not saved yet
+  let cloudish = 0; map.forEach((_, id) => { if (!newHere(id)) cloudish++; });
+  ch.del.forEach(id => { if (seen.has(id)) cloudish++; });
+  let seenNow = null;
+  if (cloudish !== count) {
+   // something was deleted elsewhere, or this copy lacks rows: compare the list of ids
+   const ids = [];
+   for (let from = 0; ; from += 1000) {
+    const { data: rows, error } = await sb.from(sqlTable).select('id').range(from, from + 999);
+    if (error) return null;
+    (rows || []).forEach(r => ids.push(String(r.id)));
+    if (!rows || rows.length < 1000) break;
+    if (from > 200000) break;
+   }
+   const cloud = new Set(ids);
+   [...map.keys()].forEach(id => { if (!cloud.has(id) && !ch.up.has(id)) map.delete(id); });
+   const missing = ids.filter(id => !map.has(id) && !ch.del.has(id));
+   if (missing.length > 300) return null;
+   for (let i = 0; i < missing.length; i += 100) {
+    const { data: rows, error } = await sb.from(sqlTable).select('data,updated_at').in('id', missing.slice(i, i + 100));
+    if (error) return null;
+    (rows || []).forEach(r => { if (r && r.data && r.data.id != null) map.set(String(r.data.id), r.data); if (r && r.updated_at && _tsKey(r.updated_at) > _tsKey(maxAt)) maxAt = r.updated_at; });
+   }
+   seenNow = cloud;
+   if ((this._epoch[jsTable] || 0) !== epoch0) return { count: got.length, table: sqlTable, skipped: true };
+  } else if (!got.length && opts && opts.sigChanged) {
+   // the database says this table changed, yet no row has a newer time: do not trust this way for it
+   this._deltaStrikes[sqlTable] = (this._deltaStrikes[sqlTable] || 0) + 1;
+   if (this._deltaStrikes[sqlTable] >= 2) this._noDelta[sqlTable] = true;
+   return null;
+  }
+  if (got.length || seenNow) this._writeRemote(() => this.setAll(jsTable, [...map.values()]));
+  if (seenNow) this._seenIds[jsTable] = seenNow; else { const s2 = this._seenIds[jsTable] || (this._seenIds[jsTable] = new Set(seen)); got.forEach(r => r && r.id != null && s2.add(String(r.id))); }
+  this._setDelta(sqlTable, { at: maxAt });
+  return { count: got.length, table: sqlTable, delta: true };
+ },
+ async _objLogHead(sqlTable){
+  if (this._noObjLog || sqlTable === 'wa_config') return null;
+  try {
+   const { data, error } = await this._supabase().from('mdbv_object_log').select('id').eq('tbl', sqlTable).order('id', { ascending: false }).limit(1);
+   if (error) { this._noObjLog = true; return null; }
+   return data && data[0] ? Number(data[0].id) : 0;
+  } catch (_) { return null; }
+ },
+ async _pullObjectChanges(jsTable){
+  const sqlTable = this._sqlTable(jsTable);
+  if (this._noDelta[sqlTable]) return null;
+  const st = this._loadDelta()[sqlTable];
+  if (!st || !st.at) return null;
+  const sb = this._supabase(), epoch0 = this._epoch[jsTable] || 0;
+  // 1) one tiny question: has the document changed at all?
+  const { data: head, error } = await sb.from(sqlTable).select('updated_at').eq('id', 1).limit(1);
+  if (error) { this._noDelta[sqlTable] = true; return null; }
+  const at = head && head[0] && head[0].updated_at;
+  if (!at) return null;
+  if (_tsKey(at) <= _tsKey(st.at)) return { count: 0, table: sqlTable, delta: true };
+  // 2) it has: fetch only the changes saved since (file 07), or else the whole document
+  if (this._noObjLog || st.log == null || sqlTable === 'wa_config') return null;
+  const { data: rows, error: le } = await sb.from('mdbv_object_log').select('id,at,patch').eq('tbl', sqlTable).gt('id', st.log).order('id').limit(300);
+  if (le) { this._noObjLog = true; return null; }
+  if (!rows || !rows.length || rows.length >= 300) return null;
+  let lastAt = st.at;
+  rows.forEach(r => { if (_tsKey(r.at) > _tsKey(lastAt)) lastAt = r.at; });
+  if (_tsKey(at) > _tsKey(lastAt)) return null;                           // also changed some other way (an older portal): full copy
+  if ((this._epoch[jsTable] || 0) !== epoch0) return { count: rows.length, table: sqlTable, skipped: true };
+  let obj = this.getObject(jsTable);
+  rows.forEach(r => { obj = _objApplyPatch(obj, r.patch); });
+  const pending = this._objPatches[jsTable];
+  if (pending) obj = _objApplyPatch(obj, pending);
+  this._writeRemote(() => this.setObject(jsTable, obj));
+  this._setDelta(sqlTable, { at, log: Number(rows[rows.length - 1].id) });
+  return { count: rows.length, table: sqlTable, delta: true };
+ },
  _SIG_KEY: 'mdbv_table_sigs',
  _loadSigs(){ try { const v = JSON.parse(localStorage.getItem(this._SIG_KEY) || 'null'); return (v && v.sigs) || {}; } catch (_) { return {}; } },
  _saveSigs(sigs){ try { localStorage.setItem(this._SIG_KEY, JSON.stringify({ sigs, at: Date.now() })); } catch (_) {} },
- _clearSigs(){ try { localStorage.removeItem(this._SIG_KEY); } catch (_) {} },
+ _clearSigs(){ try { localStorage.removeItem(this._SIG_KEY); localStorage.removeItem(this._DELTA_KEY); } catch (_) {} },
  async _fetchSigs(tables){
   if (this._sigsMissingAt && Date.now() - this._sigsMissingAt < 10 * 60000) return null;
   try {
@@ -3255,7 +3405,7 @@ const DB = {
     const t = queue.shift();
     try {
      if (progressCb) progressCb({ table: t, step: step + 1, total, status: 'syncing' });
-     results[t] = await this.pullTable(t);
+     results[t] = await this.pullTable(t, changedOnly ? { delta: true, sigChanged: !!sigs } : null);
      step++;
      if (sigs && !results[t].skipped) { const k = this._sqlTable(t); if (sigs[k]) known[k] = sigs[k]; }
      if (progressCb) progressCb({ table: t, step, total, status: 'done', count: results[t].count });
@@ -3287,18 +3437,33 @@ const DB = {
  // Keeps a tab that has been left open in step with everyone else, WITHOUT reloading the page —
  // a reload would throw away whatever the teacher is halfway through typing.
  startAutoRefresh(){
+  this._watchInput();
   if (this._autoPullTimer) clearInterval(this._autoPullTimer);
   this._autoPullTimer = setInterval(() => this.autoRefresh(), this._autoPullMs);
  },
+ // Nobody has touched this screen for 10 minutes (e.g. the office computer left open): stop the
+ // regular downloads until someone uses it again — then catch up at once.
+ _lastInput: Date.now(),
+ _idle(){ return Date.now() - this._lastInput > 10 * 60000; },
+ _watchInput(){
+  if (this._inputWatched || typeof document === 'undefined') return; this._inputWatched = true;
+  const on = () => { const was = this._idle(); this._lastInput = Date.now(); if (was) setTimeout(() => this.autoRefresh(), 50); };
+  ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => document.addEventListener(ev, on, { passive: true, capture: true }));
+ },
  async autoRefresh(force){
   if (this.mode !== 'cloud' || !this._syncEnabled || !this._startupDone) return;
+  if (!force && this._idle()) return;
   if (this._syncState === 'syncing') return;              // a push is in flight
   if (this._pendingTables && this._pendingTables.size) return;  // we have unpushed work
   if (!force && typeof document !== 'undefined' && document.hidden) return;   // tab not in use
   if (!force && typeof _formInProgress === 'function' && _formInProgress()) return;
   if (this._sessionKind === 'public') return;
   try {
-   if (this._sessionKind === 'family') await this.loadFamily(); else await this.pullAll(null, { changedOnly: true });
+   if (this._sessionKind === 'family') {
+    // parents' phones: every 5 minutes is plenty (each check downloads the family's whole record)
+    if (!force && Date.now() - (this._familyAt || 0) < 5 * 60000) return;
+    await this.loadFamily(); this._familyAt = Date.now();
+   } else await this.pullAll(null, { changedOnly: true });
    this._lastSyncAt = new Date();
    this._notifySyncUI('idle');
    if (typeof _afterAutoRefresh === 'function') _afterAutoRefresh();
@@ -3470,7 +3635,7 @@ const DB = {
  // After a parent/student login: load only that family's records.
  async startFamilySession() {
   this._sessionKind = 'family';
-  await this.loadFamily();
+  await this.loadFamily(); this._familyAt = Date.now();
   this._startupDone = true;
   this.startAutoRefresh();
  },
@@ -25054,14 +25219,24 @@ setInterval(async () => {
   if ((box && box.value.trim()) || (typeof _formInProgress === 'function' && _formInProgress())) return;
   const sig = m => (m.length ? m.length + ':' + (m[m.length - 1].id || '') + ':' + m.map(x => x.status || '').join('').length : '0');
   const before = sig(_waInbox.messages || []);
-  await _waLoadInbox(true);
+  if (typeof DB !== 'undefined' && DB._idle && DB._idle()) return;
+  await _waLoadInbox(true, true);
   if (sig(_waInbox.messages || []) !== before && document.querySelector('.waTabBtn') && _waTab === 'inbox') {
    const y = window.scrollY; renderApp(); window.scrollTo(0, y);
   }
  } catch (_) {}
 }, 45000);
-async function _waLoadInbox(quiet){
- try { const r = await WA.call({ action: 'inbox', limit: 1500 }); if (r.ok) _waInbox = { loaded: true, messages: r.messages || [], verified: r.verified || {} }; else if (!quiet) showToast(r.error || 'Could not load the inbox'); }
+async function _waLoadInbox(quiet, recentOnly){
+ try {
+  // the regular check while the inbox is open asks only for the latest 50 messages (the full 1,500 once)
+  const small = recentOnly && _waInbox.loaded && (_waInbox.messages || []).length;
+  const r = await WA.call({ action: 'inbox', limit: small ? 50 : 1500 });
+  if (r.ok && small) {
+   const fresh = r.messages || [], ids = new Set(fresh.map(m => String(m.id)));
+   const older = (_waInbox.messages || []).filter(m => !ids.has(String(m.id)));
+   _waInbox = { loaded: true, messages: older.concat(fresh).slice(-3000), verified: Object.assign({}, _waInbox.verified || {}, r.verified || {}) };
+  }
+  else if (r.ok) _waInbox = { loaded: true, messages: r.messages || [], verified: r.verified || {} }; else if (!quiet) showToast(r.error || 'Could not load the inbox'); }
  catch (e) { showToast('Could not load the inbox: ' + e.message); }
 }
 function _waConversations(){
@@ -25303,7 +25478,7 @@ function attachWhatsAppCentreEvents(){
   try {
    const r = await WA.call({ action: 'text', phone: _waOpenPhone, text });
    if (!r.ok) throw new Error(r.error);
-   showToast('Reply sent'); await _waLoadInbox(); renderApp();
+   showToast('Reply sent'); await _waLoadInbox(true, true); renderApp();
   } catch (e) { alert('Not sent: ' + e.message); btn.disabled = false; }
  });
  document.getElementById('waMarkDoneBtn')?.addEventListener('click', async () => {
@@ -30940,12 +31115,23 @@ const NOTIF = {
  async refresh(force){
   if (!this.available()) { if (this.list.length || this.isOpen) { this.list = []; this.unread = 0; this.close(); } this._bell(false); return; }
   this._bell(true);
-  if (!force && Date.now() - this._lastFetch < 55000) return;
+  if (!force && (document.hidden || Date.now() - this._lastFetch < 55000)) return;
+  if (!force && typeof DB !== 'undefined' && DB._idle && DB._idle()) return;
   this._lastFetch = Date.now();
   try {
-   const { data, error } = await DB._supabase().from('notifications').select('id,kind,title,body,link,created_at,read_at').order('created_at', { ascending: false }).limit(60);
-   if (error) throw error;
-   this.list = data || []; this.unread = this.list.filter(n => !n.read_at).length; this._err = '';
+   const cols = 'id,kind,title,body,link,created_at,read_at';
+   const newest = this.list.length ? this.list[0].created_at : null;
+   if (!force && newest && Date.now() - (this._fullAt || 0) < 10 * 60000) {
+    // only what arrived since the newest one on screen (usually nothing at all)
+    const { data, error } = await DB._supabase().from('notifications').select(cols).gt('created_at', newest).order('created_at', { ascending: false }).limit(60);
+    if (error) throw error;
+    if (data && data.length) { const ids = new Set(data.map(n => n.id)); this.list = data.concat(this.list.filter(n => !ids.has(n.id))).slice(0, 60); }
+   } else {
+    const { data, error } = await DB._supabase().from('notifications').select(cols).order('created_at', { ascending: false }).limit(60);
+    if (error) throw error;
+    this.list = data || []; this._fullAt = Date.now();
+   }
+   this.unread = this.list.filter(n => !n.read_at).length; this._err = '';
   } catch (e) { this._err = /relation|does not exist|schema cache/i.test(e.message || '') ? 'Notifications are not set up on the server yet.' : (e.message || 'Could not load'); }
   this._bell(true);
   if (this.isOpen) this.render();
