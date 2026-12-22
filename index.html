@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-22.67">
+<meta name="mdbv-build" content="2026-12-22.68">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -20570,11 +20570,12 @@ function printClassWiseDues(list, filterNote){
    ${groups.map(g => { const t = sum(g.sts); return `<tr><td><b>${escapeHTML(_classLabel(g.cls))}</b></td><td class="c">${g.sts.length}</td><td class="c">${t.owe}</td><td class="r">${inr(t.fee)}</td><td class="r">${inr(t.paid)}</td><td class="r due">${inr(t.due)}</td></tr>`; }).join('')}</tbody>
    <tfoot><tr><td>All classes</td><td class="c">${list.length}</td><td class="c">${G.owe}</td><td class="r">${inr(G.fee)}</td><td class="r">${inr(G.paid)}</td><td class="r">Rs.${inr(G.due)}</td></tr></tfoot></table>`;
  const blocks = groups.map(g => { const t = sum(g.sts);
+  const manySec = new Set(g.sts.map(x => String(x.section || '').trim()).filter(Boolean)).size > 1;   // show the section only if the class has more than one
   return `<div class="cls"><table>
    <thead><tr class="band"><th colspan="9">${escapeHTML(_classLabel(g.cls))}<span class="bx">${g.sts.length} student${g.sts.length === 1 ? '' : 's'} · ${t.owe} owe · due <b>Rs.${inr(t.due)}</b></span></th></tr>
     <tr><th class="c">#</th><th class="c">Adm No</th><th>Student</th><th>Father</th><th class="c">Phone</th><th>Village</th><th class="r">Fee</th><th class="r">Paid</th><th class="r">Due</th></tr></thead>
    <tbody>${g.sts.map((s, i) => { const fee = n(s.decidedFees), due = n(s.feeBalance), paid = Math.max(0, fee - due);
-    return `<tr><td class="c">${i + 1}</td><td class="c">${escapeHTML(String(s.admissionNo || ''))}</td><td class="nm">${escapeHTML(s.name || '')}${s.section ? ` <span class="tg">(${escapeHTML(s.section)})</span>` : ''}</td>
+    return `<tr><td class="c">${i + 1}</td><td class="c">${escapeHTML(String(s.admissionNo || ''))}</td><td class="nm">${escapeHTML(s.name || '')}${manySec && s.section ? ` <span class="tg">(Sec ${escapeHTML(s.section)})</span>` : ''}</td>
      <td>${escapeHTML(s.fatherName || '')}</td><td class="c">${escapeHTML(String(s.parentPhone || ''))}</td><td>${escapeHTML(s.village || '')}</td>
      <td class="r">${fee ? inr(fee) : '—'}</td><td class="r">${paid ? inr(paid) : '—'}</td><td class="r ${due > 0 ? 'due' : 'clr'}">${due > 0 ? inr(due) : 'Clear'}</td></tr>`; }).join('')}
     <tr class="sub"><td colspan="6" class="r">${escapeHTML(_classLabel(g.cls))} total</td><td class="r">${inr(t.fee)}</td><td class="r">${inr(t.paid)}</td><td class="r">${inr(t.due)}</td></tr></tbody></table></div>`; }).join('');
