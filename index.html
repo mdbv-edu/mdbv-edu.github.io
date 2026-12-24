@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.83">
+<meta name="mdbv-build" content="2026-12-24.84">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6167,6 +6167,27 @@ async function applyStudentPatch(patch, progressCb){
    try { _logAccountingChange('create', 'expense', null, expense, `Salaries ${lbl}: one cheque ${cheque} for ${items.length} staff (import)`); } catch (_) {}
    report.applied.push(`Salary cheque ${cheque}: ${lbl}, ${items.length} staff, Rs ${total.toLocaleString('en-IN')}`);
   }
+ }
+ // 5g) Saved financial-model plans: refresh from today's records, fill next year's fees, set values (dotted paths).
+ if (Array.isArray(patch.finModels) && patch.finModels.length) {
+  const saved = getFinModels(); let n = 0;
+  patch.finModels.forEach(u => {
+   const s = saved.find(x => String(x.name || '').trim().toLowerCase() === String(u.name || '').trim().toLowerCase());
+   if (!s) { report.skipped.push(`Financial model "${u.name}": no saved plan with that name — nothing changed`); return; }
+   const m = _fmMigrate(s.model);
+   if (u.refreshLive) { const live = _finModelAutofill(); m.classes = live.classes; m.simple = live.simple; m.collSoFar = live.collSoFar; m.newThisYear = live.newThisYear; m.cohort.intake = live.cohort.intake; }
+   if (u.staffFromStatement) {   // this month's salary statement (full salaries), split teaching / other staff
+    const S = _salaryStatement(u.staffFromStatement); let te = 0, nt = 0;
+    S.rows.forEach(r => { const g = Number(r.s && r.s.gross) || 0; if (isAcademicStaff(r.t)) te += g; else nt += g; });
+    if (te + nt > 0) { m.staff.teaching = Math.round(te); m.staff.nonTeaching = Math.round(nt); }
+   }
+   if (u.lastYearCollection) { const ly = _fmLastYearColl(); if (ly) { m.collRate = ly.pct; m.collLastYear = ly.pct; } }
+   Object.keys(u.set || {}).forEach(k => { const ks = k.split('.'); let o = m; for (let i = 0; i < ks.length - 1; i++) { if (o[ks[i]] == null) o[ks[i]] = {}; o = o[ks[i]]; } o[ks[ks.length - 1]] = u.set[k]; });
+   const filled = u.fillNextFees ? _fmFillNext(m) : 0;
+   s.model = m; s.savedAt = new Date().toISOString(); n++;
+   report.applied.push(`Financial model "${s.name}" updated` + (u.fillNextFees ? (filled ? ` — next year's fees from the ${_fmSess(1)} fee plans (${filled} classes)` : ` — no ${_fmSess(1)} fee plans found`) : ''));
+  });
+  if (n) saveFinModels(saved);
  }
  // 5e) Single bank credits/debits on the main school account (e.g. the owner's transfer in). Skips ones already added.
  if (Array.isArray(patch.bankEntries) && patch.bankEntries.length) {
@@ -19189,6 +19210,40 @@ function _fmBooksLive(){
 }
 const FM_BOOKS_LINE = 'Books sold by the school';
 function _fmBooksLineObj(){ const b = _fmBooksLive(); return { name: FM_BOOKS_LINE, kind: 'perStudent', amount: b.per, growth: 'fee', startYear: 0, endYear: '' }; }
+// Last session's fee collection: what the 2025-26 fee register says was charged (final fee) and paid.
+function _fmLastYearColl(){
+ try {
+  const fin = new Map(), paid = new Map(), num = x => Number(String(x).replace(/,/g, '')) || 0;
+  getFeeTransactions().forEach(t => {
+   if (!t || t._deleted || t.mode !== 'Register (2025-26)') return;
+   const mm = /Final fee Rs\.?\s*([\d,]+)/i.exec(t.notes || ''); if (mm) fin.set(t.studentId, num(mm[1]));
+   paid.set(t.studentId, (paid.get(t.studentId) || 0) + (Number(t.amount) || 0));
+  });
+  getStudents().forEach(st => {
+   if (st.createdFrom !== 'Fee register 2025-26') return;
+   const n = String(st.feeNote || ''), f = /final fee Rs\.?\s*([\d,]+)/i.exec(n), pd = /paid Rs\.?\s*([\d,]+)/i.exec(n);
+   if (f) { fin.set(st.id, num(f[1])); paid.set(st.id, Math.max(paid.get(st.id) || 0, pd ? num(pd[1]) : 0)); }
+  });
+  let charged = 0, got = 0; fin.forEach((f, id) => { charged += f; got += Math.min(f, paid.get(id) || 0); });
+  return charged > 0 ? { pct: Math.round(got / charged * 100), charged, paid: got, students: fin.size, session: '2025-26' } : null;
+ } catch (e) { return null; }
+}
+// Next session's fee for each class from its fee plan (less the usual discount, plus this year's book price).
+function _fmFillNext(m){
+ const sess = _fmSess(1), disc = _fmN(m.nextDiscount), books = m.nextBooks !== false && m.nextBooks !== 'false';
+ const plans = getFeeStructures(), nf = {}; let n = 0;
+ (m.classes || []).forEach(c => {
+  const pl = plans.find(p => String(p.class) === String(c.cls) && p.session === sess); if (!pl) return;
+  const cur = getFeeStructureForClass(c.cls);
+  const bk = books && cur ? (cur.items || []).filter(i => /^book/i.test(i.head || '')).reduce((a, i) => a + (parseInt(i.amount) || 0), 0) : 0;
+  nf[c.cls] = Math.max(0, planTotal(pl) - disc + bk); n++;
+ });
+ if (!n) return 0;
+ let wn = 0, wg = 0; (m.classes || []).forEach(c => { if (nf[c.cls]) { wn += _fmN(c.students); wg += _fmN(c.students) * nf[c.cls]; } });
+ if (wn) m.nextFeeSimple = Math.round(wg / wn);
+ m.nextFees = nf; m.nextFeesOn = true;
+ return n;
+}
 function _finModelAutofill(){
  const classes = _fmLiveClasses();
  const studs = getStudents().filter(s => !s.archived && s.createdFrom !== 'Fee register 2025-26');
@@ -19199,11 +19254,12 @@ function _finModelAutofill(){
  const n = studs.length;
  const intake = {}; classes.forEach(c => { intake[c.cls] = c.intake; });
  const costLines = _fmLiveCostLines();
+ const ly = _fmLastYearColl();
  return {
   v: 2, years: 5, inflation: 6,
   feeMode: 'class', classes: classes.map(c => ({ cls: c.cls, students: c.students, fee: c.fee })),
   simple: { students: n, fee: n ? Math.round(totalDecided / n) : 15000 },
-  collRate: 90, collSoFar: Math.max(0, Math.min(100, collRate)),
+  collRate: ly ? ly.pct : 90, collSoFar: Math.max(0, Math.min(100, collRate)), collLastYear: ly ? ly.pct : undefined,
   growthMode: 'percent', churn: 8,
   growth: [{ student: 15, fee: 8 }, { student: 10, fee: 7 }, { student: 8, fee: 6 }, { student: 6, fee: 6 }, { student: 5, fee: 5 }],
   cohort: { retention: 92, intake, intakeGrowth: 5 },
@@ -19524,7 +19580,7 @@ function _fmInputsHTML(){
   const totS = byClass ? (m.classes || []).reduce((a, c) => a + _fmN(c.students), 0) : _fmN(m.simple.students);
   const totG = byClass ? (m.classes || []).reduce((a, c) => a + _fmN(c.students) * _fmN(c.fee), 0) : _fmN(m.simple.students) * _fmN(m.simple.fee);
   body = `<div class="fm-row2">${_fmField('Fees worked out', _fmSeg('feeMode', [['class', 'Class by class'], ['simple', 'One average']]))}
-    ${_fmField('Fees actually collected', _fmIn('collRate', { step: 1 }), '% of the fees charged, by the end of the year' + (m.collSoFar != null ? ` (so far this session: ${m.collSoFar}%)` : ''))}</div>
+    ${_fmField('Fees actually collected', _fmIn('collRate', { step: 1 }), '% of the fees charged, by the end of the year' + (m.collSoFar != null ? ` (so far this session: ${m.collSoFar}%)` : '') + (() => { const ly = _fmLastYearColl(); return ly ? ` · last year (${ly.session}): <b>${ly.pct}%</b> ${_fmN(m.collRate) !== ly.pct ? `<button type="button" class="fm-btn-s" data-act="coll-last">Use ${ly.pct}%</button>` : ''}` : ''; })())}</div>
    ${byClass ? `<table class="fm-tbl"><thead><tr><th>Class</th><th>Students</th><th>Fee per student /yr</th><th>Fees charged</th></tr></thead><tbody>
      ${(m.classes || []).map((c, i) => `<tr><td>${_fmEsc(_fmCls(c.cls))}</td><td>${_fmIn('classes.' + i + '.students', { w: '64px' })}</td><td>${_fmIn('classes.' + i + '.fee', { w: '96px' })}</td><td class="fm-num">${_fmMoney(_fmN(c.students) * _fmN(c.fee))}</td></tr>`).join('')}
      </tbody><tfoot><tr><td>Total</td><td class="fm-num">${Math.round(totS)}</td><td class="fm-num">${totS ? _inr(totG / totS) + ' avg' : ''}</td><td class="fm-num">${_fmMoney(totG)}</td></tr></tfoot></table>
@@ -19920,19 +19976,11 @@ function _attachFinancialModelEvents(){
    if (n) { finModel.simple.students = Math.round(n); finModel.simple.fee = Math.round(g / n); _fmInputsRerender(); _finRecalc(); showToast('Average updated from the class table'); }
   }
   else if (a === 'fill-next') {
-   const sess = _fmSess(1), disc = _fmN(finModel.nextDiscount), books = finModel.nextBooks !== false && finModel.nextBooks !== 'false';
-   const plans = getFeeStructures(), nf = {}; let n = 0;
-   (finModel.classes || []).forEach(c => {
-    const pl = plans.find(p => String(p.class) === String(c.cls) && p.session === sess); if (!pl) return;
-    const cur = getFeeStructureForClass(c.cls);
-    const bk = books && cur ? (cur.items || []).filter(i => /^book/i.test(i.head || '')).reduce((a, i) => a + (parseInt(i.amount) || 0), 0) : 0;
-    nf[c.cls] = Math.max(0, planTotal(pl) - disc + bk); n++;
-   });
-   if (!n) { alert('No fee plans for ' + sess + ' yet. Set them in Fee Structure first.'); return; }
-   const cs = finModel.classes || []; let wn = 0, wg = 0; cs.forEach(c => { if (nf[c.cls]) { wn += _fmN(c.students); wg += _fmN(c.students) * nf[c.cls]; } });
-   if (wn) finModel.nextFeeSimple = Math.round(wg / wn);
-   finModel.nextFees = nf; finModel.nextFeesOn = true; _fmInputsRerender(); _finRecalc(); showToast(`Filled ${n} classes from the ${sess} fee plans`);
+   const n = _fmFillNext(finModel);
+   if (!n) { alert('No fee plans for ' + _fmSess(1) + ' yet. Set them in Fee Structure first.'); return; }
+   _fmInputsRerender(); _finRecalc(); showToast(`Filled ${n} classes from the ${_fmSess(1)} fee plans`);
   }
+  else if (a === 'coll-last') { const ly = _fmLastYearColl(); if (ly) { finModel.collRate = ly.pct; _fmInputsRerender(); _finRecalc(); showToast(`Fee collection set to last year's ${ly.pct}%`); } }
   else if (a === 'preset') { const s = Number(b.dataset.s), f = Number(b.dataset.f); finModel.growth = (finModel.growth || []).map(() => ({ student: s, fee: f })); _fmInputsRerender(); _finRecalc(); }
   else if (a === 'wi-reset') { finModel.whatIf = { students: 0, fee: 0, coll: 0, salary: 0, costs: 0 }; _fmWIRerender(); _finRecalc(); }
   else if (a === 'live-students') { const live = _finModelAutofill(); finModel.classes = live.classes; finModel.simple = live.simple; finModel.collSoFar = live.collSoFar; finModel.newThisYear = live.newThisYear; finModel.cohort.intake = live.cohort.intake; _fmInputsRerender(); _finRecalc(); showToast('Students and fees refilled from today\'s records'); }
