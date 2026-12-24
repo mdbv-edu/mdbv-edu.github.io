@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.80">
+<meta name="mdbv-build" content="2026-12-24.81">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6118,7 +6118,20 @@ async function applyStudentPatch(patch, progressCb){
   });
   if (n) { saveFeeTransactions(tr); report.applied.push(`${n} receipt(s) imported earlier moved to the recycle bin`); }
  }
- // 5c) Advance accounts (money given to a person and what they spent it on). Skips entries already imported.
+ // 5c) Advance-account entries imported earlier by mistake: removed (only when the amount matches).
+ if (Array.isArray(patch.removeAdvanceEntries) && patch.removeAdvanceEntries.length) {
+  let led = getAdvanceLedger(); let n = 0;
+  patch.removeAdvanceEntries.forEach(r => {
+   const hit = led.find(x => x.importKey && x.importKey === r.importKey);
+   if (!hit) return;
+   if (r.expectAmount != null && Number(hit.amount) !== Number(r.expectAmount)) { report.skipped.push(`Advance entry "${hit.description || r.importKey}": amount differs — left unchanged`); return; }
+   led = led.filter(x => x !== hit);
+   try { _logAccountingChange('delete', 'advance', hit, null, 'Removed by import: ' + (r.reason || '')); } catch (_) {}
+   n++;
+  });
+  if (n) { saveAdvanceLedger(led); report.applied.push(`${n} advance account entr${n === 1 ? 'y' : 'ies'} imported earlier removed`); }
+ }
+ // 5d) Advance accounts (money given to a person and what they spent it on). Skips entries already imported.
  if (Array.isArray(patch.advanceEntries) && patch.advanceEntries.length) {
   const led = getAdvanceLedger(); let added = 0, dup = 0;
   patch.advanceEntries.forEach(a => {
