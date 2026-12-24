@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.73">
+<meta name="mdbv-build" content="2026-12-24.74">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -4905,16 +4905,21 @@ function openRaiseMonths(tid, justMade){
   ${rows.map((r, i) => `<div class="border rounded-lg p-3 mb-2 ${i === rows.length - 1 ? 'border-emerald-300 bg-emerald-50' : ''}">
    <div class="text-sm mb-1.5">${inr(r.oldAmt)} <i class="fas fa-arrow-right text-gray-400 mx-1"></i> <b>${inr(r.newAmt)}</b></div>
    <label class="text-xs text-gray-600">New salary applies from
-    <select data-raise="${i}" class="ml-1 border rounded px-2 py-1 text-sm">${[...new Set([...months, r.from])].sort().map(ym => `<option value="${ym}" ${ym === r.from ? 'selected' : ''}>${_salMonthName(ym)}</option>`).join('')}</select></label></div>`).join('')}
+    <select data-raise="${i}" class="ml-1 border rounded px-2 py-1 text-sm">${[...new Set([...months, r.from])].sort().map(ym => `<option value="${ym}" ${ym === r.from ? 'selected' : ''}>${_salMonthName(ym)}</option>`).join('')}<option value="none">— not a raise: ${inr(r.newAmt)} for every month</option></select></label></div>`).join('')}
   <div class="flex justify-end gap-2 mt-3"><button data-x class="px-4 py-2 rounded-lg bg-gray-200 text-sm">${justMade ? 'Keep ' + _salMonthName(rows[rows.length - 1].from) : 'Close'}</button><button data-save class="px-5 py-2 rounded-lg text-white font-semibold" style="background:#047857">Save</button></div></div>`;
  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-x]')) m.remove(); });
  m.querySelector('[data-save]').onclick = () => {
   const all = getTeachers(), t = all.find(x => String(x.id) === String(tid)); if (!t) { m.remove(); return; }
   const cur = _raiseRows(t), picks = [...m.querySelectorAll('[data-raise]')].map(s => s.value);
   // each raise must start after the one before it
-  for (let i = 1; i < picks.length; i++) if (picks[i] <= picks[i - 1]) { alert('A later raise has to start after the earlier one.'); return; }
+  const dated = picks.filter(v => v !== 'none');
+  for (let i = 1; i < dated.length; i++) if (dated[i] <= dated[i - 1]) { alert('A later raise has to start after the earlier one.'); return; }
   const changed = [];
-  cur.forEach((r, i) => { if (picks[i] && picks[i] !== r.from) { changed.push(`${inr(r.newAmt)} from ${_salMonthName(picks[i])} (was ${_salMonthName(r.from)})`); r.x.to = _ymAdd(picks[i], -1); r.x.changedAt = new Date().toISOString(); r.x.changedBy = currentUser?.name || ''; } });
+  // "not a raise": drop that step, so the months before it use the newer figure too
+  const drop = new Set();
+  cur.forEach((r, i) => { if (picks[i] === 'none') { drop.add(r.x); changed.push(`${inr(r.newAmt)} for every month (was ${inr(r.oldAmt)} up to ${_salMonthName(r.x.to)})`); } });
+  if (drop.size) t.salaryHist = t.salaryHist.filter(x => !drop.has(x));
+  cur.forEach((r, i) => { if (picks[i] && picks[i] !== 'none' && picks[i] !== r.from) { changed.push(`${inr(r.newAmt)} from ${_salMonthName(picks[i])} (was ${_salMonthName(r.from)})`); r.x.to = _ymAdd(picks[i], -1); r.x.changedAt = new Date().toISOString(); r.x.changedBy = currentUser?.name || ''; } });
   if (!changed.length) { m.remove(); return; }
   saveTeachers(all);
   try { _logAccountingChange('edit', 'salary', null, { staff: t.name, raise: changed.join('; ') }, `Raise start month changed: ${t.name}`); } catch (_) {}
