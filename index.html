@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.78">
+<meta name="mdbv-build" content="2026-12-24.79">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -582,6 +582,9 @@
   .tq-row input, .tq-row select { font-size: 12px; padding: 4px 6px; width: 100%; min-width: 0; box-sizing: border-box; }
   @media (max-width: 640px) { .tq-row { grid-template-columns: 1fr 1fr; } }
   .sp-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .sp-docwrap { position: relative; }
+  .sp-doc-del { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 999px; border: 1px solid #fecaca; background: #fff; color: #b91c1c; display: flex; align-items: center; justify-content: center; font-size: 13px; box-shadow: 0 1px 3px rgba(0,0,0,.15); cursor: pointer; z-index: 2; }
+  .sp-doc-del:hover { background: #fee2e2; }
   .sp-doc { display: flex; flex-direction: column; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; text-decoration: none; color: inherit; background: #fafafa; }
   .sp-doc:hover, .sp-doc:focus-visible { border-color: var(--burgundy, #7a1e2e); box-shadow: 0 0 0 2px rgba(122,30,46,.15); outline: none; }
   .sp-doc-thumb { height: 120px; display: flex; align-items: center; justify-content: center; background: #f3f4f6; color: #9ca3af; font-size: 34px; }
@@ -20638,7 +20641,8 @@ function openStaffProfile(id){
     <div style="margin-bottom:10px">${teacherQualBadges(t)}</div>${_staffQualTable(t)}</div>
    <div class="sp-card sp-span"><h4 class="sp-h"><i class="fas fa-folder-open"></i>Documents <span class="sp-count">${docs.length}</span></h4>
     ${docs.length?`<div class="sp-docs">${docs.map(d => { const isImg = /^image\//.test(d.type||'') || /\.(jpe?g|png|webp)(\?|$)/i.test(String(d.data||'')) || String(d.data||'').startsWith('data:image'); const isPdf = /pdf/i.test(d.type||'');
-      return `<a href="${d.data}" target="_blank" rel="noopener" class="docLink sp-doc" title="Opens in a new tab"><span class="sp-doc-thumb">${isImg?`<img src="${d.data}" alt="" loading="lazy">`:`<i class="fas fa-${isPdf?'file-pdf':'file'}"></i>`}</span><span class="sp-doc-name">${escapeHTML(d.title||'Document')}</span><span class="sp-doc-open"><i class="fas fa-up-right-from-square"></i> Open</span></a>`; }).join('')}</div>`
+      const di = (t.qualificationDocs || []).indexOf(d);
+      return `<div class="sp-docwrap">${_canDeleteStaffDocs() ? `<button type="button" class="sp-doc-del" data-doc-del="${di}" title="Delete this document" aria-label="Delete ${escapeHTML(d.title||'document')}"><i class="fas fa-trash"></i></button>` : ''}<a href="${d.data}" target="_blank" rel="noopener" class="docLink sp-doc" title="Opens in a new tab"><span class="sp-doc-thumb">${isImg?`<img src="${d.data}" alt="" loading="lazy">`:`<i class="fas fa-${isPdf?'file-pdf':'file'}"></i>`}</span><span class="sp-doc-name">${escapeHTML(d.title||'Document')}</span><span class="sp-doc-open"><i class="fas fa-up-right-from-square"></i> Open</span></a></div>`; }).join('')}</div>`
      : '<div class="sp-empty">No documents uploaded yet. Use Edit to add them.</div>'}
    </div>
   </div></div></div>`;
@@ -20652,6 +20656,21 @@ function openStaffProfile(id){
  m.addEventListener('click', e => { if (e.target === m) close(); });
  m.querySelector('#staffProfileClose').addEventListener('click', close);
  document.addEventListener('keydown', function esc(e){ if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
+ m.querySelectorAll('[data-doc-del]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); _deleteStaffDoc(t.id, +b.dataset.docDel); }));
+}
+// Owner, principal and admin can remove a document that is not needed (it is also deleted from file storage).
+function _canDeleteStaffDocs(){ return !!(currentUser && ['owner', 'principal', 'admin', 'managing_director'].includes(currentUser.role)); }
+function _deleteStaffDoc(tid, idx){
+ if (!_canDeleteStaffDocs()) return;
+ const all = getTeachers(), t = all.find(x => String(x.id) === String(tid));
+ const d = t && (t.qualificationDocs || [])[idx]; if (!d) return;
+ if (!confirm(`Delete "${d.title || 'Document'}" from ${t.name}'s documents?\n\nThis cannot be undone.`)) return;
+ t.qualificationDocs = t.qualificationDocs.filter((_, i) => i !== idx);
+ saveTeachers(all);
+ const path = d.path || (String(d.data || '').startsWith('sbpriv://') ? String(d.data).slice('sbpriv://'.length) : '');
+ if (path) { try { DB.deleteFile(path); } catch (_) {} }
+ showToast('Document deleted');
+ openStaffProfile(tid);
 }
 // Small summary above the staff tables: how many teachers hold each kind of qualification.
 function _staffQualOverview(list){
