@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-23.70">
+<meta name="mdbv-build" content="2026-12-24.71">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5706,9 +5706,20 @@ async function applyStudentPatch(patch, progressCb){
   say('Recording fee receipts…');
   const tr = getFeeTransactions();
   const ids = new Set(all.map(x => String(x.id)));
-  let added = 0, dup = 0, miss = 0;
+  let added = 0, dup = 0, miss = 0, fixed = 0;
   patch.feeTransactions.forEach(ft => {
    if (tr.some(t => t.importKey && t.importKey === ft.importKey && !t._deleted)) { dup++; return; }
+   // a corrected version of a receipt imported earlier (oldKeys = its earlier key): change that one, don't add another
+   if (Array.isArray(ft.oldKeys) && ft.oldKeys.length) {
+    const old = tr.find(t => !t._deleted && t.importKey && ft.oldKeys.includes(t.importKey));
+    if (old) {
+     const before = { date: old.date, amount: old.amount, mode: old.mode };
+     ['date', 'amount', 'mode', 'notes', 'payerName', 'heads', 'feeHead', 'headLabel'].forEach(k => { if (ft[k] !== undefined) old[k] = ft[k]; });
+     old.importKey = ft.importKey; old.updatedAt = new Date().toISOString(); old.updatedBy = (currentUser && currentUser.name) || 'Import';
+     try { _logAccountingChange('edit', 'receipt', before, { date: old.date, amount: old.amount, mode: old.mode }, `Corrected by import: ${old.payerName || old.receiptNo || ''}`); } catch (_) {}
+     fixed++; return;
+    }
+   }
    // A receipt from an outside payer (e.g. the Government's RTE reimbursement) has no student: studentId 0 + payerName.
    const outside = Number(ft.studentId) === 0 && !!String(ft.payerName || '').trim();
    if (!outside && !ids.has(String(ft.studentId))) { miss++; return; }
@@ -5718,12 +5729,13 @@ async function applyStudentPatch(patch, progressCb){
     if (hand) { dup++; report.skipped.push(`Not added (already recorded): ${ft.payerName || ft.feeHead} ${ft.date} Rs ${Number(ft.amount).toLocaleString('en-IN')}`); return; }
    }
    const rec = Object.assign({ createdAt: new Date().toISOString(), createdBy: (currentUser && currentUser.name) || 'Import', createdByRole: (currentUser && currentUser.role) || '' }, ft);
-   delete rec.skipIfSameDayAmount;
+   delete rec.skipIfSameDayAmount; delete rec.oldKeys;
    tr.push(rec);
    added++;
   });
   saveFeeTransactions(tr);
   report.applied.push(`${added} fee receipt(s) recorded` + (dup ? ` (${dup} already recorded — skipped)` : '') + (miss ? ` (${miss} skipped: student not found)` : ''));
+  if (fixed) report.applied.push(`${fixed} fee receipt(s) imported earlier corrected`);
  }
 
  // 3) Staff: field changes on existing staff, and new staff records.
