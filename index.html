@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.71">
+<meta name="mdbv-build" content="2026-12-24.72">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -4848,6 +4848,47 @@ function _noteSalaryChange(t, val){
  const raise = confirm(`${t.name || 'Staff'}: salary changes from Rs ${old.toLocaleString('en-IN')} to Rs ${val.toLocaleString('en-IN')}.\n\nOK = a raise from ${_salMonthName(now)}. Months before it stay at Rs ${old.toLocaleString('en-IN')}.\nCancel = a correction. Rs ${val.toLocaleString('en-IN')} is used for every month.`);
  if (!raise) return;
  t.salaryHist = (Array.isArray(t.salaryHist) ? t.salaryHist : []).filter(x => x && x.to !== prev).concat([{ to: prev, amount: old, at: new Date().toISOString(), by: currentUser?.name || '' }]);
+ // then ask from which month the raise really applies (it may go back to an earlier month)
+ const tid = t.id; setTimeout(() => openRaiseMonths(tid, true), 400);
+}
+function _ymAdd(ym, n){ const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+// Salary raises of one staff member, with the month each one starts from — which can be changed.
+// salaryHist {to, amount} = "up to and including 'to' the salary was amount", so a raise starts the month after 'to'.
+function _raiseRows(t){
+ const h = (Array.isArray(t && t.salaryHist) ? t.salaryHist : []).filter(x => x && x.to).sort((a, b) => String(a.to).localeCompare(String(b.to)));
+ return h.map((x, i) => ({ x, from: _ymAdd(x.to, 1), oldAmt: Number(x.amount) || 0, newAmt: i + 1 < h.length ? (Number(h[i + 1].amount) || 0) : (Number(t.salary) || 0) }));
+}
+function openRaiseMonths(tid, justMade){
+ if (!canSeeSalary()) return;
+ const t0 = getTeachers().find(x => String(x.id) === String(tid)); if (!t0) return;
+ const rows = _raiseRows(t0); if (!rows.length) return;
+ const now = _monthKey(), months = []; for (let i = -18; i <= 2; i++) months.push(_ymAdd(now, i));
+ const inr = v => 'Rs.' + Math.round(v).toLocaleString('en-IN');
+ document.getElementById('raiseMonthModal')?.remove();
+ const m = document.createElement('div'); m.id = 'raiseMonthModal';
+ m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10002;display:flex;align-items:center;justify-content:center;padding:14px';
+ m.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:460px;width:100%;padding:16px">
+  <div class="flex justify-between items-start mb-2"><div><div class="text-xs text-gray-500">${escapeHTML(t0.name)}</div><h3 class="text-lg font-bold">${justMade ? 'From which month does the raise apply?' : 'Salary raises'}</h3></div><button data-x class="text-2xl px-2 leading-none">&times;</button></div>
+  <p class="text-xs text-gray-500 mb-3">Months before the start keep the old salary. Moving the start to an earlier month makes those months' extra amount due on their salary statements.</p>
+  ${rows.map((r, i) => `<div class="border rounded-lg p-3 mb-2 ${i === rows.length - 1 ? 'border-emerald-300 bg-emerald-50' : ''}">
+   <div class="text-sm mb-1.5">${inr(r.oldAmt)} <i class="fas fa-arrow-right text-gray-400 mx-1"></i> <b>${inr(r.newAmt)}</b></div>
+   <label class="text-xs text-gray-600">New salary applies from
+    <select data-raise="${i}" class="ml-1 border rounded px-2 py-1 text-sm">${[...new Set([...months, r.from])].sort().map(ym => `<option value="${ym}" ${ym === r.from ? 'selected' : ''}>${_salMonthName(ym)}</option>`).join('')}</select></label></div>`).join('')}
+  <div class="flex justify-end gap-2 mt-3"><button data-x class="px-4 py-2 rounded-lg bg-gray-200 text-sm">${justMade ? 'Keep ' + _salMonthName(rows[rows.length - 1].from) : 'Close'}</button><button data-save class="px-5 py-2 rounded-lg text-white font-semibold" style="background:#047857">Save</button></div></div>`;
+ m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-x]')) m.remove(); });
+ m.querySelector('[data-save]').onclick = () => {
+  const all = getTeachers(), t = all.find(x => String(x.id) === String(tid)); if (!t) { m.remove(); return; }
+  const cur = _raiseRows(t), picks = [...m.querySelectorAll('[data-raise]')].map(s => s.value);
+  // each raise must start after the one before it
+  for (let i = 1; i < picks.length; i++) if (picks[i] <= picks[i - 1]) { alert('A later raise has to start after the earlier one.'); return; }
+  const changed = [];
+  cur.forEach((r, i) => { if (picks[i] && picks[i] !== r.from) { changed.push(`${inr(r.newAmt)} from ${_salMonthName(picks[i])} (was ${_salMonthName(r.from)})`); r.x.to = _ymAdd(picks[i], -1); r.x.changedAt = new Date().toISOString(); r.x.changedBy = currentUser?.name || ''; } });
+  if (!changed.length) { m.remove(); return; }
+  saveTeachers(all);
+  try { _logAccountingChange('edit', 'salary', null, { staff: t.name, raise: changed.join('; ') }, `Raise start month changed: ${t.name}`); } catch (_) {}
+  m.remove(); showToast(`${t.name}: ${changed[changed.length - 1]}`); renderApp();
+ };
+ document.body.appendChild(m);
 }
 function _salaryExpectedToDate(teacher){
  if (!(Number(teacher?.salary)||0) && !(Array.isArray(teacher?.salaryHist) && teacher.salaryHist.length)) return 0;
@@ -22188,6 +22229,8 @@ function renderAccSalary(){
     <button id="salSetMonthlyBtn" class="bg-gray-700 hover:bg-gray-800 text-white px-3 py-2 rounded-lg text-xs font-medium"><i class="fas fa-save mr-1"></i>Save Salary</button>
     <span class="text-xs text-gray-400">This also updates the teacher's record.</span>
    </div>
+   ${_raiseRows(t).length ? `<div class="flex flex-wrap items-center gap-2 -mt-2 mb-4 text-xs text-gray-600"><i class="fas fa-arrow-trend-up text-emerald-600"></i>${_raiseRows(t).map(r => `Rs.${Math.round(r.oldAmt).toLocaleString('en-IN')} → <b>Rs.${Math.round(r.newAmt).toLocaleString('en-IN')}</b> from <b>${_salMonthName(r.from)}</b>`).join(' · ')}
+    <button onclick="openRaiseMonths(${JSON.stringify(t.id).replace(/"/g, '&quot;')})" class="px-2 py-0.5 rounded border border-emerald-300 text-emerald-800 bg-white">Change month</button></div>` : ''}
 
    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
     <div class="bg-emerald-50 rounded-lg p-3"><div class="text-xs text-gray-500">Total Paid (session)</div><div class="font-bold text-emerald-700">Rs.${paid.toLocaleString('en-IN')}</div></div>
