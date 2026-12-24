@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.74">
+<meta name="mdbv-build" content="2026-12-24.75">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5831,10 +5831,15 @@ async function applyStudentPatch(patch, progressCb){
    const t = ts.find(x => String(x.id) === String(p.id));
    if (!t) { report.notFound.push(p.label || p.id); return; }
    (p.changes || []).forEach(c => {
-    const now = _patchNorm(c.field, t[c.field]);
+    // a field inside another one ("salaryStmt.bank") changes only that part, keeping the rest
+    const path = String(c.field).split('.');
+    const getP = () => path.reduce((o, k) => (o == null ? undefined : o[k]), t);
+    const setP = v => { let o = t; for (let i = 0; i < path.length - 1; i++) { if (o[path[i]] == null || typeof o[path[i]] !== 'object') o[path[i]] = {}; o = o[path[i]]; } o[path[path.length - 1]] = v; };
+    const cur = getP();
+    const now = _patchNorm(c.field, cur);
     if (now === _patchNorm(c.field, c.to)) return;
-    if (c.from !== '*' && now !== _patchNorm(c.field, c.from)) { report.skipped.push(`${t.name}: ${c.field} is now "${typeof t[c.field]==='object'?'(edited list)':(t[c.field]||'')}" (expected "${typeof c.from==='object'?'(older list)':(c.from||'')}") — left unchanged`); return; }
-    t[c.field] = c.to; report.applied.push(`${t.name}: ${c.field} → ${typeof c.to==='object'?(Array.isArray(c.to)?c.to.length+' entries':'updated'):c.to}`);
+    if (c.from !== '*' && now !== _patchNorm(c.field, c.from)) { report.skipped.push(`${t.name}: ${c.field} is now "${typeof cur==='object'?'(edited list)':(cur||'')}" (expected "${typeof c.from==='object'?'(older list)':(c.from||'')}") — left unchanged`); return; }
+    setP(c.to); report.applied.push(`${t.name}: ${c.field} → ${typeof c.to==='object'?(Array.isArray(c.to)?c.to.length+' entries':'updated'):c.to}`);
    });
    const docs = preparedStaffDocs[t.id] || [];
    if (docs.length) {
