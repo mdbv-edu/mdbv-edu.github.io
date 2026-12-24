@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.81">
+<meta name="mdbv-build" content="2026-12-24.82">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6142,6 +6142,22 @@ async function applyStudentPatch(patch, progressCb){
   });
   saveAdvanceLedger(led);
   report.applied.push(`${added} advance account entr${added === 1 ? 'y' : 'ies'} added` + (dup ? ` (${dup} already there — skipped)` : ''));
+ }
+ // 5e) Single bank credits/debits on the main school account (e.g. the owner's transfer in). Skips ones already added.
+ if (Array.isArray(patch.bankEntries) && patch.bankEntries.length) {
+  const main = _mainBank();
+  if (!main) report.skipped.push('Bank entries: add the school bank account first (Finance → Bank Accounts), then import this file again');
+  else {
+   const bt = get('bankTransactions') || []; let n = 0, dup = 0;
+   patch.bankEntries.forEach((x, k) => {
+    if (x.importKey && bt.some(b => b.importKey === x.importKey)) { dup++; return; }
+    bt.push({ id: Date.now() + 7000 + k, accountId: main.id, source: 'manual', type: x.type === 'Debit' ? 'Debit' : 'Credit', amount: Number(x.amount) || 0,
+     date: x.date, description: x.description || '', importKey: x.importKey });
+    n++;
+   });
+   set('bankTransactions', bt);
+   report.applied.push(`${n} bank entr${n === 1 ? 'y' : 'ies'} added` + (dup ? ` (${dup} already there — skipped)` : ''));
+  }
  }
  // 6) Bank statement lines for the main school bank account (skips lines already entered).
  if (patch.bankStatement && Array.isArray(patch.bankStatement.lines) && patch.bankStatement.lines.length) {
