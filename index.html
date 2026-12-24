@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.79">
+<meta name="mdbv-build" content="2026-12-24.80">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6103,6 +6103,32 @@ async function applyStudentPatch(patch, progressCb){
   });
   set('expenses', exps);
   if (paysChanged) saveSalaryPayments(pays);
+ }
+ // 5b) Receipts imported earlier that turned out to be wrong: moved to the recycle bin (only when the amount matches).
+ if (Array.isArray(patch.removeReceipts) && patch.removeReceipts.length) {
+  const tr = getFeeTransactions(); let n = 0;
+  patch.removeReceipts.forEach(r => {
+   const hit = tr.find(t => !t._deleted && t.importKey && t.importKey === r.importKey);
+   if (!hit) return;                                                     // already removed, or never imported
+   if (r.expectAmount != null && Number(hit.amount) !== Number(r.expectAmount)) { report.skipped.push(`Receipt ${hit.receiptNo || r.importKey}: amount is Rs ${Number(hit.amount).toLocaleString('en-IN')}, expected Rs ${Number(r.expectAmount).toLocaleString('en-IN')} — left unchanged`); return; }
+   hit._deleted = true; hit._deletedAt = new Date().toISOString(); hit._deletedBy = (currentUser && currentUser.name) || 'Import'; hit._deletedKind = 'receipt';
+   if (r.reason) hit._deleteReason = r.reason;
+   try { _logAccountingChange('delete', 'receipt', hit, null, 'Removed by import: ' + (r.reason || '')); } catch (_) {}
+   n++;
+  });
+  if (n) { saveFeeTransactions(tr); report.applied.push(`${n} receipt(s) imported earlier moved to the recycle bin`); }
+ }
+ // 5c) Advance accounts (money given to a person and what they spent it on). Skips entries already imported.
+ if (Array.isArray(patch.advanceEntries) && patch.advanceEntries.length) {
+  const led = getAdvanceLedger(); let added = 0, dup = 0;
+  patch.advanceEntries.forEach(a => {
+   if (a.importKey && led.some(x => !x._deleted && x.importKey === a.importKey)) { dup++; return; }
+   if (!a.person || !['given', 'spent'].includes(a.kind) || !(Number(a.amount) > 0)) return;
+   led.push(Object.assign({ id: newRowId(led) }, a, { amount: Number(a.amount), category: a.kind === 'spent' ? (a.category || _advCategory(a.description)) : (a.category || '') }));
+   added++;
+  });
+  saveAdvanceLedger(led);
+  report.applied.push(`${added} advance account entr${added === 1 ? 'y' : 'ies'} added` + (dup ? ` (${dup} already there — skipped)` : ''));
  }
  // 6) Bank statement lines for the main school bank account (skips lines already entered).
  if (patch.bankStatement && Array.isArray(patch.bankStatement.lines) && patch.bankStatement.lines.length) {
