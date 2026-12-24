@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.76">
+<meta name="mdbv-build" content="2026-12-24.77">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -31833,7 +31833,8 @@ const PRINT_VIEW = {
    const u = arguments[0];
    if (w && w.document && (!u || u === 'about:blank')) {
     const d = w.document, wr = d.write.bind(d);
-    d.write = function(h){ h = String(h); if (/<head[^>]*>/i.test(h) && !/@page/i.test(h)) h = h.replace(/<head[^>]*>/i, m => m + '<style>@page{size:A4;margin:10mm}</style>'); return wr(h); };
+    d.write = function(h){ h = String(h); try { if (typeof _lhDoc === 'function') h = _lhDoc(h); } catch (_) {}   // letterhead styles + footer, also in the in-app viewer
+     if (/<head[^>]*>/i.test(h) && !/@page/i.test(h)) h = h.replace(/<head[^>]*>/i, m => m + '<style>@page{size:A4;margin:10mm}</style>'); return wr(h); };
    }
   } catch (_) {}
   return w;
