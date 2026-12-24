@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.77">
+<meta name="mdbv-build" content="2026-12-24.78">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5918,6 +5918,38 @@ async function applyStudentPatch(patch, progressCb){
    }
   });
   saveTeachers(ts);
+ }
+
+ // 3b) A child's fee taken out of a staff member's salary: the receipt (mode "Adjusted from staff salary")
+ //     plus the salary side, exactly as the receipt form records it. Never twice for the same child and month.
+ if (Array.isArray(patch.feeSalaryAdjust) && patch.feeSalaryAdjust.length) {
+  say('Recording fees adjusted from salary…');
+  let added = 0, dup = 0;
+  for (const a of patch.feeSalaryAdjust) {
+   const tr = getFeeTransactions();
+   if (tr.some(t => !t._deleted && a.importKey && t.importKey === a.importKey)) { dup++; continue; }
+   const ss = getStudents(), i = ss.findIndex(x => String(x.id) === String(a.studentId));
+   const t = getTeachers().find(x => String(x.id) === String(a.teacherId));
+   if (i < 0 || !t) { report.skipped.push(`Fee adjustment not recorded: ${a.label || a.studentId} (student or staff not found)`); continue; }
+   const mn = SALBATCH.monthName(a.ym);
+   if (tr.some(x => !x._deleted && String(x.studentId) === String(a.studentId) && x.salaryAdj && String(x.salaryAdj.tid) === String(t.id) && x.salaryAdj.month === mn)) {
+    dup++; report.skipped.push(`${ss[i].name}: a fee is already adjusted from ${t.name}'s ${mn} salary — not added again`); continue;
+   }
+   const amt = Math.round(Number(a.amount) || 0); if (amt <= 0) continue;
+   const now = Date.now();
+   const txn = { id: now, date: a.date, studentId: ss[i].id, academicYear: currentSession(), mode: FEE_ADJ_MODE, amount: amt,
+    heads: [{ head: 'Composite Fee', amount: amt }], feeHead: 'Composite Fee', headLabel: 'Composite Fee', receiptNo: 'RCP' + String(now).slice(-8), status: 'paid',
+    notes: a.notes || undefined, importKey: a.importKey, createdBy: (currentUser && currentUser.name) || 'Import', createdByRole: (currentUser && currentUser.role) || '', createdAt: new Date().toISOString() };
+   _ensureFeeOpening(ss[i]);
+   ss[i].feeBalance = Math.max(0, (Number(ss[i].feeBalance) || 0) - amt);
+   saveStudents(ss);
+   tr.push(txn);
+   SALADJ.link(txn, t.id, a.ym);
+   saveFeeTransactions(tr);
+   added++;
+   await new Promise(r => setTimeout(r, 15));                 // fresh ids for the next one
+  }
+  report.applied.push(`${added} fee(s) adjusted from salary` + (dup ? ` (${dup} already there — skipped)` : ''));
  }
 
  // 4) Salary payments (e.g. from signed cheque salary sheets) → Ledger expense + linked salary record.
