@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.72">
+<meta name="mdbv-build" content="2026-12-24.73">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -4840,9 +4840,16 @@ function _salStmtNet(t, ym){
  return sum(M.deductions) - sum(M.additions);
 }
 // When a salary is changed: a raise (earlier months keep the old figure) or a correction (every month).
-function _noteSalaryChange(t, val){
+function _noteSalaryChange(t, val, choice){
  const old = Number(t && t.salary) || 0;
  if (!t || !old || !val || old === val) return;
+ // chosen on the staff form: 'fix' = a correction for every month, 'YYYY-MM' = a raise from that month
+ if (choice === 'fix') return;
+ if (choice && /^\d{4}-\d{2}$/.test(choice)) {
+  const prev = _ymAdd(choice, -1);
+  t.salaryHist = (Array.isArray(t.salaryHist) ? t.salaryHist : []).filter(x => x && x.to !== prev).concat([{ to: prev, amount: old, at: new Date().toISOString(), by: currentUser?.name || '' }]);
+  return;
+ }
  const now = _monthKey(), [y, m] = now.split('-').map(Number);
  const prev = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0');
  const raise = confirm(`${t.name || 'Staff'}: salary changes from Rs ${old.toLocaleString('en-IN')} to Rs ${val.toLocaleString('en-IN')}.\n\nOK = a raise from ${_salMonthName(now)}. Months before it stay at Rs ${old.toLocaleString('en-IN')}.\nCancel = a correction. Rs ${val.toLocaleString('en-IN')} is used for every month.`);
@@ -4857,6 +4864,31 @@ function _ymAdd(ym, n){ const [y, m] = ym.split('-').map(Number); const d = new 
 function _raiseRows(t){
  const h = (Array.isArray(t && t.salaryHist) ? t.salaryHist : []).filter(x => x && x.to).sort((a, b) => String(a.to).localeCompare(String(b.to)));
  return h.map((x, i) => ({ x, from: _ymAdd(x.to, 1), oldAmt: Number(x.amount) || 0, newAmt: i + 1 < h.length ? (Number(h[i + 1].amount) || 0) : (Number(t.salary) || 0) }));
+}
+// Staff form: the raises so far (with "Change month"), and — when the salary is being changed —
+// whether it is a raise from a chosen month or a correction.
+function _tchRaiseBox(tid){
+ const box = document.getElementById('tchRaiseBox'), inp = document.getElementById('tchSalary');
+ if (!box || !inp || !canSeeSalary()) return;
+ const draw = () => {
+  const t = getTeachers().find(x => String(x.id) === String(tid));
+  if (!t) { box.style.display = 'none'; return; }
+  const rows = _raiseRows(t), old = Number(t.salary) || 0, val = parseInt(inp.value) || 0;
+  const keep = document.getElementById('tchRaiseFrom')?.value;
+  const now = _monthKey(), months = []; for (let i = -12; i <= 2; i++) months.push(_ymAdd(now, i));
+  const inr = v => 'Rs.' + Math.round(v).toLocaleString('en-IN');
+  const changing = old > 0 && val > 0 && val !== old;
+  box.innerHTML = (rows.length ? `<div class="flex flex-wrap items-center gap-2 text-xs text-gray-600 mb-1"><i class="fas fa-arrow-trend-up text-emerald-600"></i>${rows.map(r => `${inr(r.oldAmt)} → <b>${inr(r.newAmt)}</b> from <b>${_salMonthName(r.from)}</b>`).join(' · ')}
+    <button type="button" data-raise-edit class="px-2 py-0.5 rounded border border-emerald-300 text-emerald-800 bg-white">Change month</button></div>` : '')
+   + (changing ? `<div class="text-xs p-2 rounded-lg bg-amber-50 border border-amber-200"><b>${inr(old)} → ${inr(val)}</b> — this is
+     <select id="tchRaiseFrom" class="ml-1 border rounded px-1 py-0.5 text-xs">${months.map(ym => `<option value="${ym}" ${(keep || now) === ym ? 'selected' : ''}>a raise from ${_salMonthName(ym)}</option>`).join('')}<option value="fix" ${keep === 'fix' ? 'selected' : ''}>a correction (every month)</option></select>
+     <div class="text-[11px] text-gray-500 mt-1">Months before a raise keep ${inr(old)}.</div></div>` : '');
+  box.style.display = rows.length || changing ? '' : 'none';
+  box.querySelector('[data-raise-edit]')?.addEventListener('click', () => openRaiseMonths(tid));
+ };
+ inp.oninput = draw;
+ window._tchRaiseRedraw = draw;
+ draw();
 }
 function openRaiseMonths(tid, justMade){
  if (!canSeeSalary()) return;
@@ -4886,7 +4918,8 @@ function openRaiseMonths(tid, justMade){
   if (!changed.length) { m.remove(); return; }
   saveTeachers(all);
   try { _logAccountingChange('edit', 'salary', null, { staff: t.name, raise: changed.join('; ') }, `Raise start month changed: ${t.name}`); } catch (_) {}
-  m.remove(); showToast(`${t.name}: ${changed[changed.length - 1]}`); renderApp();
+  m.remove(); showToast(`${t.name}: ${changed[changed.length - 1]}`);
+  if (document.getElementById('tchRaiseBox') && window._tchRaiseRedraw) window._tchRaiseRedraw(); else renderApp();
  };
  document.body.appendChild(m);
 }
@@ -9009,6 +9042,7 @@ function renderTeachersTab(){
     <div><label class="text-xs">Date of Joining</label><input type="date" id="tchTrain"></div>
     <div${canSeeSalary()?'':' style="display:none"'}><label class="text-xs">Salary</label><input type="number" id="tchSalary"></div>
     <div${canSeeSalary()?'':' style="display:none"'}><label class="text-xs">Salary Start Month <i class="fas fa-circle-info text-gray-400" title="Month salary began this session — used to calculate dues precisely for mid-year joiners. Leave blank to use April."></i></label><select id="tchSalaryStart"><option value="">April (session start)</option>${SESSION_MONTHS.map(m=>`<option value="${m}">${m}</option>`).join('')}</select></div>
+    <div id="tchRaiseBox" style="grid-column:1/-1;display:none"></div>
     <div><label class="text-xs">Phone</label><input id="tchPhone"></div>
     <div><label class="text-xs">Email</label><input id="tchEmail" placeholder="name@example.com"></div>
     <div><label class="text-xs">Date of Birth</label><input type="date" id="tchDob"></div>
@@ -27384,6 +27418,7 @@ function attachTeachersTabEvents(){
   ['tchId','tchName','tchSubject','tchQual','tchEmpId','tchTrain','tchSalary','tchPhone','tchBank','tchBankName','tchIfsc','tchEmail','tchDob','tchAddress','tchPhoto',
    'tchAadhaarName','tchGender','tchFather','tchMother','tchSpouse','tchAadhaar','tchPan','tchAadhaarAddress']
    .forEach(f => { const el = document.getElementById(f); if (el) el.value = ''; });
+  { const rb = document.getElementById('tchRaiseBox'); if (rb) { rb.innerHTML = ''; rb.style.display = 'none'; } const si = document.getElementById('tchSalary'); if (si) si.oninput = null; }
   _tchQualRows = [];
   document.getElementById('tchBlood').value = '';
   { const st = document.getElementById('tchStaffType'); if (st) st.value = 'Teaching'; }
@@ -27404,6 +27439,7 @@ function attachTeachersTabEvents(){
     document.getElementById('tchTrain').value = t.trainingDate || '';
     document.getElementById('tchSalary').value = t.salary || '';
     { const el = document.getElementById('tchSalaryStart'); if (el) el.value = t.salaryStartMonth || ''; }
+    _tchRaiseBox(t.id);
     document.getElementById('tchPhone').value = t.phone || '';
     document.getElementById('tchBank').value = t.bankAccount || '';
     if (document.getElementById('tchBankName')) document.getElementById('tchBankName').value = t.bankName || '';
@@ -27540,7 +27576,7 @@ function attachTeachersTabEvents(){
    // Edit mode — update existing record
    const i = teachers.findIndex(x => x.id === parseInt(id));
    if (i > -1) {
-    if ('salary' in data) _noteSalaryChange(teachers[i], data.salary);
+    if ('salary' in data) _noteSalaryChange(teachers[i], data.salary, document.getElementById('tchRaiseFrom')?.value || null);
     // Drop the old udiseTeacherId once we have a real Employee ID, to clean migration
     teachers[i] = { ...teachers[i], ...data };
     if (data.employeeId) delete teachers[i].udiseTeacherId;
