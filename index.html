@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-24.82">
+<meta name="mdbv-build" content="2026-12-24.83">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6142,6 +6142,31 @@ async function applyStudentPatch(patch, progressCb){
   });
   saveAdvanceLedger(led);
   report.applied.push(`${added} advance account entr${added === 1 ? 'y' : 'ies'} added` + (dup ? ` (${dup} already there — skipped)` : ''));
+ }
+ // 5f) A month's salaries paid by one cheque — same as "Pay all salaries — one cheque": everyone on that month's
+ //     salary statement with pay due and not yet paid. Only recorded if the total equals the cheque.
+ if (Array.isArray(patch.salaryBatches) && patch.salaryBatches.length) {
+  for (const sb of patch.salaryBatches) {
+   const cheque = String(sb.chequeNo || '').trim(), lbl = SALBATCH.label(sb.ym);
+   if (get('expenses').some(e => !e._deleted && String(e.chequeNo || '').trim() === cheque)) { report.applied.push(`Salary cheque ${cheque}: already recorded — skipped`); continue; }
+   const S = _salaryStatement(sb.ym), paid = SALBATCH.paidMap(sb.ym, true);
+   const items = S.rows.filter(r => r.net > 0 && !paid.has(String(r.t.id))).map(r => ({ tid: r.t.id, name: r.t.name, amount: Math.round(r.net) }));
+   const total = items.reduce((a, it) => a + it.amount, 0);
+   if (!items.length || (sb.expectTotal != null && total !== Number(sb.expectTotal))) {
+    report.skipped.push(`Salary cheque ${cheque} (${lbl}): the salary statement now comes to Rs ${total.toLocaleString('en-IN')} for ${items.length} staff, the cheque is Rs ${Number(sb.expectTotal).toLocaleString('en-IN')} — not recorded. Use "Pay all salaries — one cheque" on the Payments tab instead.`);
+    continue;
+   }
+   const expId = Date.now(); items.forEach((it, i) => { it.pid = expId * 100 + i + 1; });
+   const bank = _mainBank();
+   const expense = { id: expId, date: sb.date, category: 'Salary', vendor: `Staff salaries — ${lbl} (${items.length} staff)`,
+    description: `Salaries for ${lbl} — one cheque for ${items.length} staff` + (sb.note ? ' · ' + sb.note : ''), amount: total, mode: 'Cheque', chequeNo: cheque,
+    bankAccountId: bank ? bank.id : undefined, salaryMonth: SALBATCH.monthName(sb.ym), academicYear: SALBATCH.session(sb.ym), salaryBatch: true, salaryItems: items,
+    by: (currentUser && currentUser.name) || 'Import', importKey: sb.importKey };
+   const all = get('expenses'); all.push(expense); set('expenses', all);
+   SALBATCH.reconcile();
+   try { _logAccountingChange('create', 'expense', null, expense, `Salaries ${lbl}: one cheque ${cheque} for ${items.length} staff (import)`); } catch (_) {}
+   report.applied.push(`Salary cheque ${cheque}: ${lbl}, ${items.length} staff, Rs ${total.toLocaleString('en-IN')}`);
+  }
  }
  // 5e) Single bank credits/debits on the main school account (e.g. the owner's transfer in). Skips ones already added.
  if (Array.isArray(patch.bankEntries) && patch.bankEntries.length) {
