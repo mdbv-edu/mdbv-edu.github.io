@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-28.93">
+<meta name="mdbv-build" content="2026-12-28.94">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -1427,7 +1427,7 @@ function renderAdmissionDates() {
     { until: '2027-02-15', when: 'By 15 Feb', yr: '2027', hi: 'प्रवेश शुल्क नहीं', en: 'No admission fee',
       txt: 'Register by this date and you do not pay the ₹2,500 admission fee.', link: ['register.html?for=admission', 'Register now'] },
     { until: '2027-02-28', when: 'Sun 28 Feb', yr: '10:00 AM, at the school', hi: 'प्रतिभा खोज परीक्षा', en: 'MDBV Talent Search',
-      txt: 'A free test for every new student from Class 6 upwards (girls only from Class 8). Prizes in every class: 1st ₹2,000, 2nd ₹1,500, 3rd ₹1,000. The top 20 overall get 20% off their fees. Register by 27 February.', link: ['register.html?for=talent', 'Enter the test'] }
+      txt: 'A free test for every new student joining Classes 6 to 12 (girls only from Class 9). Children now in Class 5 can take it too. Prizes in every class: 1st ₹2,000, 2nd ₹1,500, 3rd ₹1,000. Register by 27 February.', link: ['register.html?for=talent', 'Enter the test'] }
   ].filter(x => today <= x.until);
   if (!items.length) return '';
   return `
@@ -1458,7 +1458,7 @@ function renderFAQ() {
     ['प्रवेश के लिए क्या करना है?', 'How do I apply?', '<a href="register.html">Register online</a>, WhatsApp 92865 90709, call 95572 60700, or come to the office from Monday to Saturday, 9:00 AM to 1:30 PM.'],
     ['कौन-से काग़ज़ चाहिए?', 'Which papers do I need?', 'Birth certificate, Aadhaar card, passport-size photos, and the last report card or transfer certificate (TC).'],
     ['घर बैठे जानकारी कैसे मिलेगी?', 'How will I know how my child is doing?', 'Send a WhatsApp message to 92865 90709 at any time to see fees, attendance, results and homework.'],
-    today <= '2027-02-28' ? ['प्रतिभा खोज परीक्षा कौन दे सकता है?', 'Who can take the Talent Search?', 'Any new student from Class 6 upwards (girls only from Class 8). It is free, and it is held at the school on Sunday 28 February 2027 at 10:00 AM. The top 3 students in every class win ₹2,000, ₹1,500 and ₹1,000.'] : null,
+    today <= '2027-02-28' ? ['प्रतिभा खोज परीक्षा कौन दे सकता है?', 'Who can take the Talent Search?', 'Any new student who will join Classes 6 to 12 in April 2027 (girls only from Class 9). Children now in Class 5 take the Class 6 paper. The test is 1 hour long and free, and it is held at the school on Sunday 28 February 2027 at 10:00 AM. The top 3 students in every class win ₹2,000, ₹1,500 and ₹1,000.'] : null,
     today <= '2027-03-15' ? ['ब्रिज कोर्स क्या है?', 'What is the bridge course?', 'Two hours a day of English and Maths, from 27 January to 15 March 2027, so that a child from a Hindi-medium school is ready for Class 6.'] : null
   ].filter(Boolean);
   return `
