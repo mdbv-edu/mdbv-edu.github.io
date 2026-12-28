@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-28.87">
+<meta name="mdbv-build" content="2026-12-28.88">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6404,7 +6404,10 @@ async function applyStudentPatch(patch, progressCb){
   Object.keys(patch.schoolSettings).filter(k => k === 'timetable' || k === 'busRoutes' || /^exam_/.test(k)).forEach(k => {
    if (o[k] && !(patch.replaceSettings || []).includes(k)) { report.skipped.push(`${nm(k)}: already in the portal, left as it is`); return; }
    o[k] = patch.schoolSettings[k]; n++; report.applied.push(`${nm(k)} added`); });
-  if (n) DB.setObject('schoolInfra', o);
+  const sets = patch.settingsSet || {}; let m = 0;
+  Object.keys(sets).filter(k => /^(timetable|busRoutes)\./.test(k)).forEach(k => { const ks = k.split('.'); if (!o[ks[0]]) return; o[ks[0]] = JSON.parse(JSON.stringify(o[ks[0]])); let q = o[ks[0]]; for (let i = 1; i < ks.length - 1; i++) q = q && q[ks[i]]; if (q) { q[ks[ks.length - 1]] = sets[k]; m++; } });
+  if (m) report.applied.push('Period timings and bus details set');
+  if (n || m) DB.setObject('schoolInfra', o);
  }
  // 5g) Saved financial-model plans: refresh from today's records, fill next year's fees, set values (dotted paths).
  if (Array.isArray(patch.finModels) && patch.finModels.length) {
@@ -32577,8 +32580,13 @@ const TT = {
  sub(date){ return (DB.getObject('schoolInfra') || {})['sub_' + date] || {}; },
  setSub(date, v){ const o = { ...(DB.getObject('schoolInfra') || {}) }; o['sub_' + date] = v; const old = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10); Object.keys(o).forEach(k => { if (k.startsWith('sub_') && k.slice(4) < old) delete o[k]; }); DB.setObject('schoolInfra', o); },
  code(id, date){ return ((getStaffAttendance() || {})[id] || {})[date] || ''; },
+ MC: ['Pre Nursery', 'Nursery', 'LKG', 'UKG', '1', '2'],
+ mothers(){ return getActiveTeachers().filter(t => /mother/i.test(String(t.subject || ''))).map(t => ({ t: String(t.id), cs: this.MC.filter(c => (t.classTeacherOf || []).map(String).includes(c)) })).filter(x => x.cs.length); },
+ mneeds(date){ const ab = this.absent(date); return this.mothers().filter(m => ab.includes(m.t)).flatMap(m => m.cs.map(c => ({ c, t: m.t, key: c + '|all' }))); },
+ mfree(date, x){ const ab = this.absent(date), i = this.MC.indexOf(x.c), as = this.sub(date).as || {}; return this.mothers().filter(m => !ab.includes(m.t)).map(m => ({ id: m.t, name: this.name(m.t), cs: m.cs, extra: Object.keys(as).filter(k => k !== x.key && k.endsWith('|all') && String(as[k]) === m.t).length, d: Math.min(...m.cs.map(c => Math.abs(this.MC.indexOf(c) - i))) })).sort((a, b) => a.extra - b.extra || a.d - b.d); },
+ people(){ const s = this.staff(), ids = new Set(s.map(t => String(t.id))); return s.concat(this.mothers().filter(m => !ids.has(m.t)).map(m => getTeachers().find(t => String(t.id) === m.t))); },
  staff(){ const on = new Set(this.all().map(x => x.t).filter(Boolean)); return getActiveTeachers().filter(t => on.has(String(t.id))); },
- absent(date){ const s = this.sub(date); if (Array.isArray(s.abs)) return s.abs.map(String); return this.staff().filter(t => ['A', 'CL', 'L'].includes(this.code(t.id, date))).map(t => String(t.id)); },
+ absent(date){ const s = this.sub(date); if (Array.isArray(s.abs)) return s.abs.map(String); return this.people().filter(t => ['A', 'CL', 'L'].includes(this.code(t.id, date))).map(t => String(t.id)); },
  key(x){ return x.c + '|' + x.p + '|' + x.s; },
  lessons(date, id){ const d = String(this.dow(date)); return this.one(this.all().filter(x => x.t === String(id) && x.days.includes(d)).sort((a, b) => a.p - b.p || a.c.localeCompare(b.c))); },
  needs(date){ return this.absent(date).flatMap(id => this.lessons(date, id)); },
@@ -32593,9 +32601,9 @@ const TT = {
    return { id, name: t.name, load: mine.length + extra, teaches, same, score: mine.length + extra * 3 + (rec[id] || 0) * .5 - (teaches ? 2 : 0) - (same ? 2 : 0) };
   }).filter(Boolean).sort((a, b) => a.score - b.score);
  },
- best(date){ const as = { ...(this.sub(date).as || {}) }; this.needs(date).forEach(x => { if (!as[this.key(x)]) { const f = this.free(date, x, as)[0]; if (f) as[this.key(x)] = f.id; } }); return as; },
+ best(date){ const as = { ...(this.sub(date).as || {}) }; const s0 = this.sub(date); this.mneeds(date).forEach(x => { if (!as[x.key]) { const old = this.sub; this.sub = () => ({ ...s0, as }); const f = this.mfree(date, x)[0]; this.sub = old; if (f) as[x.key] = f.id; } }); this.needs(date).forEach(x => { if (!as[this.key(x)]) { const f = this.free(date, x, as)[0]; if (f) as[this.key(x)] = f.id; } }); return as; },
  text(date){
-  const as = this.sub(date).as || {}; return `*Arrangement for ${EXD.d(date)}, ${this.DAYS[this.dow(date)] || 'Sunday'}*\nAbsent: ${this.absent(date).map(i => this.name(i)).join(', ')}\n\n` + this.needs(date).sort((a, b) => a.p - b.p).map(x => `Period ${x.p} (${this.tm(x.c, x.p)}) ${this.who(x)}, ${x.s}: *${as[this.key(x)] ? this.name(as[this.key(x)]) : 'not arranged'}*`).join('\n');
+  const as = this.sub(date).as || {}; return `*Arrangement for ${EXD.d(date)}, ${this.DAYS[this.dow(date)] || 'Sunday'}*\nAbsent: ${this.absent(date).map(i => this.name(i)).join(', ')}\n\n` + this.mneeds(date).map(x => `${this.lbl(x.c)}, whole day: *${as[x.key] ? this.name(as[x.key]) : 'not arranged'}*\n`).join('') + this.needs(date).sort((a, b) => a.p - b.p).map(x => `Period ${x.p} (${this.tm(x.c, x.p)}) ${this.who(x)}, ${x.s}: *${as[this.key(x)] ? this.name(as[this.key(x)]) : 'not arranged'}*`).join('\n');
  },
 
  // ---------- screens ----------
@@ -32609,13 +32617,14 @@ const TT = {
    ${this.view === 'class' ? this.classHTML() : this.view === 'teacher' ? this.teacherHTML() : this.view === 'check' ? this.checkHTML() : this.todayHTML()}`);
  },
  todayHTML(){
-  const date = this.date || WORK.ist().date, d = this.dow(date), ab = this.absent(date), st = this.staff(), as = this.sub(date).as || {}, need = this.needs(date), left = need.filter(x => !as[this.key(x)]).length;
+  const date = this.date || WORK.ist().date, d = this.dow(date), ab = this.absent(date), st = this.people(), as = this.sub(date).as || {}, need = this.needs(date), mn = this.mneeds(date), left = need.filter(x => !as[this.key(x)]).length + mn.filter(x => !as[x.key]).length;
   const top = `<div class="flex flex-wrap items-end gap-3 mb-3"><label class="text-xs font-medium text-gray-700">Date<input type="date" data-ttd value="${date}" class="block border rounded-lg px-2 py-2 text-sm mt-1"></label><div class="text-sm font-semibold pb-2">${this.DAYS[d] || 'Sunday'}</div></div>`;
   if (!d) return top + '<p class="text-sm text-gray-600">No school on Sunday.</p>';
   return top + `<div class="bg-white border rounded-xl p-3 mb-3"><div class="text-sm font-semibold mb-2">Who is absent?</div><div class="flex flex-wrap gap-x-4 gap-y-2">${st.map(t => { const c = this.code(t.id, date); return `<label class="text-sm flex items-center gap-1"><input type="checkbox" data-tta="${t.id}" ${ab.includes(String(t.id)) ? 'checked' : ''} style="width:auto">${this.e(t.name)}${['HDL', 'H'].includes(c) ? ' <span class="text-xs text-amber-700">(half day)</span>' : ''}</label>`; }).join('')}</div>
     <p class="text-xs text-gray-500 mt-2">Teachers marked absent or on leave in Staff Attendance are ticked already.</p></div>
-   ${need.length ? `<div class="flex flex-wrap items-center gap-2 mb-3"><button data-tt="best" class="${this.B}bg-indigo-600 hover:bg-indigo-700 text-white"><i class="fas fa-wand-magic-sparkles mr-1"></i>Fill the best choices</button><button data-tt="psub" class="${this.B}bg-amber-600 hover:bg-amber-700 text-white"><i class="fas fa-print mr-1"></i>Print</button><button data-tt="wa" class="${this.B}bg-emerald-600 hover:bg-emerald-700 text-white"><i class="fab fa-whatsapp mr-1"></i>Send on WhatsApp</button><span class="text-sm ${left ? 'text-rose-700' : 'text-emerald-700'} font-semibold">${left ? left + ' period' + (left === 1 ? '' : 's') + ' not arranged' : 'All periods arranged'}</span></div>
-   ${ab.map(id => { const L = need.filter(x => x.t === id); return L.length ? `<div class="bg-white border rounded-xl mb-3 overflow-hidden"><div class="bg-gray-100 px-3 py-2 text-sm font-bold">${this.e(this.name(id))}</div>${L.map(x => { const F = this.free(date, x, as), cur = String(as[this.key(x)] || '');
+   ${need.length || mn.length ? `<div class="flex flex-wrap items-center gap-2 mb-3"><button data-tt="best" class="${this.B}bg-indigo-600 hover:bg-indigo-700 text-white"><i class="fas fa-wand-magic-sparkles mr-1"></i>Fill the best choices</button><button data-tt="psub" class="${this.B}bg-amber-600 hover:bg-amber-700 text-white"><i class="fas fa-print mr-1"></i>Print</button><button data-tt="wa" class="${this.B}bg-emerald-600 hover:bg-emerald-700 text-white"><i class="fab fa-whatsapp mr-1"></i>Send on WhatsApp</button><span class="text-sm ${left ? 'text-rose-700' : 'text-emerald-700'} font-semibold">${left ? left + ' not arranged yet' : 'Everything is arranged'}</span></div>
+   ${mn.map(x => { const F = this.mfree(date, x), cur = String(as[x.key] || ''); return `<div class="bg-white border rounded-xl mb-3 overflow-hidden"><div class="bg-gray-100 px-3 py-2 text-sm font-bold">${this.e(this.name(x.t))}</div><div class="flex flex-wrap items-center gap-2 px-3 py-2 border-t text-sm"><span style="flex:1;min-width:160px"><b>${this.lbl(x.c)}</b><br><span class="text-gray-600">Mother teacher, whole day</span></span><select data-tts="${x.key}" class="border rounded-lg px-2 py-2 text-sm" style="width:320px;max-width:100%"><option value="">${F.length ? 'Which class can she join?' : 'No mother teacher is present'}</option>${F.map(f => `<option value="${f.id}" ${f.id === cur ? 'selected' : ''}>${this.e(f.name)}: sit with ${f.cs.map(c => this.lbl(c)).join(', ')}${f.extra ? ' (already has another class)' : ''}</option>`).join('')}</select></div></div>`; }).join('').replace(/can she join/g, 'can the children join')}
+   ${ab.map(id => { if (mn.some(x => x.t === id)) return ''; const L = need.filter(x => x.t === id); return L.length ? `<div class="bg-white border rounded-xl mb-3 overflow-hidden"><div class="bg-gray-100 px-3 py-2 text-sm font-bold">${this.e(this.name(id))}</div>${L.map(x => { const F = this.free(date, x, as), cur = String(as[this.key(x)] || '');
      return `<div class="flex flex-wrap items-center gap-2 px-3 py-2 border-t text-sm"><span style="width:150px"><b>Period ${x.p}</b><br><span class="text-xs text-gray-500">${this.tm(x.c, x.p)}</span></span><span style="flex:1;min-width:130px">${this.who(x)}<br><span class="text-gray-600">${this.e(x.s)}</span></span>
       <select data-tts="${this.e(this.key(x))}" class="border rounded-lg px-2 py-2 text-sm" style="width:260px;max-width:100%"><option value="">${F.length ? 'Choose a free teacher' : 'No teacher is free'}</option>${cur && !F.some(f => f.id === cur) ? `<option value="${cur}" selected>${this.e(this.name(cur))} (busy)</option>` : ''}${F.map(f => `<option value="${f.id}" ${f.id === cur ? 'selected' : ''}>${this.e(f.name)} (${f.same ? 'teaches ' + this.e(x.s) + ', ' : f.teaches ? 'knows the class, ' : ''}${f.load} periods today)</option>`).join('')}</select></div>`; }).join('')}</div>` : `<p class="text-sm text-gray-600 mb-2">${this.e(this.name(id))} has no periods on ${this.DAYS[d]}.</p>`; }).join('')}` : `<p class="text-sm text-gray-600">${ab.length ? 'No periods need a substitute.' : 'Nobody is ticked as absent.'}</p>`}`;
  },
@@ -32641,7 +32650,7 @@ const TT = {
  pills(list, cur, k){ return `<div class="flex flex-wrap gap-2 mb-3">${list.map(([v, l]) => `<button data-tt="${k}" data-v="${this.e(v)}" class="text-sm rounded-full px-3 py-1 border ${String(v) === String(cur) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700'}">${this.e(l)}</button>`).join('')}</div>`; },
  classHTML(){
   const C = this.classes(); if (!C.includes(this.cls)) this.cls = C[0]; const t = this.data();
-  return this.pills(C.map(c => [c, this.lbl(c)]), this.cls, 'cls') + `<p class="text-xs text-gray-500 mb-2">Press a period to change its subject, teacher or days.</p><div class="overflow-x-auto border rounded-xl bg-white mb-3">${this.cgrid(this.cls)}</div>
+  return this.pills(C.map(c => [c, this.lbl(c)]), this.cls, 'cls') + `<p class="text-xs text-gray-500 mb-2">Press a period to change its subject, teacher or days. Pre Nursery to Class 2 have one mother teacher all day, so they have no timetable here.</p><div class="overflow-x-auto border rounded-xl bg-white mb-3">${this.cgrid(this.cls)}</div>
    <div class="flex flex-wrap gap-2 mb-4"><button data-tt="pcls" class="${this.B}bg-amber-600 text-white"><i class="fas fa-print mr-1"></i>Print ${this.lbl(this.cls)}</button><button data-tt="pclsall" class="${this.B}bg-white border"><i class="fas fa-print mr-1"></i>Print all classes</button></div>
    <details class="bg-white border rounded-xl p-3"><summary class="text-sm font-semibold cursor-pointer">Period timings</summary><div class="grid md:grid-cols-2 gap-4 mt-3">${[['jr', 'Classes up to 8'], ['sr', 'Classes 9 to 12']].map(([k, l]) => `<div><div class="text-sm font-semibold mb-1">${l}</div>${(t.bells[k] || []).map((b, i) => `<div class="flex items-center gap-2 text-sm mb-1"><span class="w-6">${i + 1}</span><input data-ttb="${k}|${i}|0" value="${this.e(b[0])}" class="border rounded px-2 py-1" style="width:80px"> to <input data-ttb="${k}|${i}|1" value="${this.e(b[1])}" class="border rounded px-2 py-1" style="width:80px"></div>`).join('')}</div>`).join('')}</div></details>`;
  },
@@ -32659,6 +32668,8 @@ const TT = {
  mineHTML(){
   const me = currentUser && currentUser.teacherId; if (!this.classes().length) return this.empty(); if (!me) return '<p class="text-sm text-gray-600">Your login is not linked to a staff record. Ask the office to link it.</p>';
   const date = WORK.ist().date, as = this.sub(date).as || {}, X = this.dow(date) ? this.needs(date).filter(x => String(as[this.key(x)] || '') === String(me)).sort((a, b) => a.p - b.p) : [];
+  const mo = this.mothers().find(m => m.t === String(me)), J = this.dow(date) ? this.mneeds(date).filter(x => String(as[x.key] || '') === String(me)) : [];
+  if (mo) return `<h2 class="text-lg font-bold mb-2">My timetable</h2>${J.map(x => `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-sm text-amber-900"><b>Today ${this.lbl(x.c)} sits with your class</b>, because ${this.e(this.name(x.t))} is absent.</div>`).join('')}<p class="text-sm">You are the mother teacher of ${mo.cs.map(c => this.lbl(c)).join(', ')} for the whole day.</p>`;
   return `<h2 class="text-lg font-bold mb-2">My timetable</h2>${X.length ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-sm text-amber-900"><b>Extra periods for you today</b>${X.map(x => `<div class="mt-1">Period ${x.p} (${this.tm(x.c, x.p)}): ${this.who(x)}, ${this.e(x.s)}, in place of ${this.e(this.name(x.t))}</div>`).join('')}</div>` : ''}<div class="overflow-x-auto border rounded-xl bg-white mb-3">${this.tgrid(me)}</div><button data-tt="pme" class="${this.B}bg-amber-600 text-white"><i class="fas fa-print mr-1"></i>Print</button>`;
  },
  openCell(c, p){
@@ -32682,7 +32693,7 @@ const TT = {
  printSub(date){
   const as = this.sub(date).as || {}, L = this.needs(date).sort((a, b) => a.p - b.p);
   EXD.out('Arrangement ' + EXD.d(date), '@page{size:A4;margin:12mm}.c{width:186mm;margin:0 auto}h1{font-size:19px;text-align:center;color:#1e2e64;margin:6px 0 4px}p{text-align:center;font-size:14px;margin:0 0 12px}table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{border:1px solid #64748b;padding:8px 6px;text-align:left}th{background:#e8edf7}.sg{text-align:right;margin-top:50px;font-weight:bold}',
-   `<div class="c">${LH.head({})}<h1>Substitute arrangement: ${EXD.d(date)}, ${this.DAYS[this.dow(date)]}</h1><p>Absent: <b>${this.e(this.absent(date).map(i => this.name(i)).join(', '))}</b></p><table><thead><tr><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Absent teacher</th><th>Substitute</th><th style="width:80px">Signature</th></tr></thead><tbody>${L.map(x => `<tr><td>${x.p}</td><td>${this.tm(x.c, x.p)}</td><td>${this.who(x)}</td><td>${this.e(x.s)}</td><td>${this.e(this.name(x.t))}</td><td><b>${this.e(this.name(as[this.key(x)]))}</b></td><td></td></tr>`).join('')}</tbody></table><div class="sg">Principal</div></div>`);
+   `<div class="c">${LH.head({})}<h1>Substitute arrangement: ${EXD.d(date)}, ${this.DAYS[this.dow(date)]}</h1><p>Absent: <b>${this.e(this.absent(date).map(i => this.name(i)).join(', '))}</b></p><table><thead><tr><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Absent teacher</th><th>Substitute</th><th style="width:80px">Signature</th></tr></thead><tbody>${this.mneeds(date).map(x => `<tr><td>All</td><td>Whole day</td><td>${this.lbl(x.c)}</td><td>All</td><td>${this.e(this.name(x.t))}</td><td><b>${this.e(this.name(as[x.key]))}</b></td><td></td></tr>`).join('')}${L.map(x => `<tr><td>${x.p}</td><td>${this.tm(x.c, x.p)}</td><td>${this.who(x)}</td><td>${this.e(x.s)}</td><td>${this.e(this.name(x.t))}</td><td><b>${this.e(this.name(as[this.key(x)]))}</b></td><td></td></tr>`).join('')}</tbody></table><div class="sg">Principal</div></div>`);
  },
  act(b){
   const k = b.dataset.tt, D = b.dataset, date = this.date || WORK.ist().date;
@@ -32703,7 +32714,7 @@ const TT = {
   document.addEventListener('change', e => { const t = e.target, D = t.dataset || {}, date = this.date || WORK.ist().date;
    if ('ttd' in D) { this.date = t.value; return this.refresh(); }
    if (!D.tta && !D.tts && !D.ttb || !this.can()) return;
-   if (D.tta) { const a = new Set(this.absent(date)); t.checked ? a.add(D.tta) : a.delete(D.tta); const v = { ...this.sub(date), abs: [...a] }; this.setSub(date, v); const live = new Set(this.needs(date).map(x => this.key(x))); this.setSub(date, { ...v, as: Object.fromEntries(Object.entries(v.as || {}).filter(([k, id]) => live.has(k) && !a.has(String(id)))) }); return this.refresh(); }
+   if (D.tta) { const a = new Set(this.absent(date)); t.checked ? a.add(D.tta) : a.delete(D.tta); const v = { ...this.sub(date), abs: [...a] }; this.setSub(date, v); const live = new Set(this.needs(date).map(x => this.key(x)).concat(this.mneeds(date).map(x => x.key))); this.setSub(date, { ...v, as: Object.fromEntries(Object.entries(v.as || {}).filter(([k, id]) => live.has(k) && !a.has(String(id)))) }); return this.refresh(); }
    if (D.tts) { const as = { ...(this.sub(date).as || {}) }; if (t.value) as[D.tts] = t.value; else delete as[D.tts]; this.setSub(date, { ...this.sub(date), abs: this.absent(date), as }); return this.refresh(); }
    if (D.ttb) { const [k, i, j] = D.ttb.split('|'); if (this.min(t.value) == null) { alert('Write the time like 9:40.'); return this.refresh(); } this.edit(T => { T.bells[k][i][j] = t.value.trim(); }); } });
  }
