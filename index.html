@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-28.94">
+<meta name="mdbv-build" content="2026-12-28.95">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -3530,7 +3530,7 @@ const DB = {
 (function(){
  if (typeof document === 'undefined') return;
  const fix = el => {
-  const attr = el.tagName === 'IMG' ? 'src' : 'href';
+  const attr = el.tagName === 'A' ? 'href' : 'src';
   const ref = el.getAttribute(attr);
   if (!ref || !ref.startsWith('sbpriv://') || el.dataset.privBusy) return;
   el.dataset.privBusy = '1'; el.dataset.privRef = ref;
@@ -3540,12 +3540,12 @@ const DB = {
    else { el.removeAttribute('href'); el.title = 'Private file — log in as staff to view'; }
   }).finally(() => { delete el.dataset.privBusy; });
  };
- const scan = root => { if (root && root.querySelectorAll) root.querySelectorAll('img[src^="sbpriv://"],a[href^="sbpriv://"]').forEach(fix); };
+ const scan = root => { if (root && root.querySelectorAll) root.querySelectorAll('img[src^="sbpriv://"],audio[src^="sbpriv://"],video[src^="sbpriv://"],a[href^="sbpriv://"]').forEach(fix); };
  const start = () => {
   scan(document.body);
   new MutationObserver(list => list.forEach(m => {
    if (m.type === 'attributes') { if (m.target.nodeType === 1) fix(m.target); return; }
-   m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches && n.matches('img[src^="sbpriv://"],a[href^="sbpriv://"]')) fix(n); scan(n); } });
+   m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches && n.matches('img[src^="sbpriv://"],audio[src^="sbpriv://"],video[src^="sbpriv://"],a[href^="sbpriv://"]')) fix(n); scan(n); } });
   })).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href'] });
  };
  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
@@ -25588,6 +25588,36 @@ async function _waLoadInbox(quiet, recentOnly){
   else if (r.ok) _waInbox = { loaded: true, messages: r.messages || [], verified: r.verified || {} }; else if (!quiet) showToast(r.error || 'Could not load the inbox'); }
  catch (e) { showToast('Could not load the inbox: ' + e.message); }
 }
+// ---- photos, documents, voice notes and videos that parents send ----
+const WA_FILE_WORD = { image: 'Photo', document: 'Document', audio: 'Voice message', video: 'Video', sticker: 'Sticker' };
+const WA_FILE_ICON = { image: 'image', document: 'file-lines', audio: 'microphone', video: 'video', sticker: 'face-smile' };
+function _waBody(m){
+ const txt = _waFmt(String(m.text || '').slice(0, 1500));
+ if (m.dir !== 'in') return txt;
+ const note = s => `<div class="text-xs text-gray-500" style="white-space:normal">${s}</div>`;
+ if (m.type === 'unsupported' || /^\[unsupported\]/.test(m.text || ''))
+  return `<div class="font-medium"><i class="fas fa-circle-question text-gray-400 mr-1"></i>Message not passed on by WhatsApp</div>${note('WhatsApp does not give this kind of message to the portal. It can be a GIF, a poll or a deleted message. Ask the parent to send it again as a normal photo, PDF or text.')}`;
+ const kind = (m.media && m.media.kind) || (WA_FILE_WORD[m.type] ? m.type : (String(m.text || '').match(/^\[(image|document|audio|video|sticker)\]/) || [])[1]);
+ if (!kind) return txt;
+ const word = WA_FILE_WORD[kind], x = m.media, title = escapeHTML((x && x.name) || word);
+ const cap = (x ? x.caption : String(m.text || '').replace(/^\[\w+\]\s*/, '')) || '';
+ const capHtml = cap ? `<div class="mt-1">${_waFmt(String(cap).slice(0, 1500))}</div>` : '';
+ const head = `<div class="font-medium"><i class="fas fa-${WA_FILE_ICON[kind]} text-emerald-600 mr-1"></i>${title}</div>`;
+ if (!x) return head + capHtml + note('This file came before the portal could save files. Ask the parent to send it again.');
+ if (!x.path) {
+  if (x.tooBig) return head + capHtml + note('This file is larger than 20 MB, so it was not saved. Ask the parent to send a smaller one.');
+  const old = m.at && Date.now() - new Date(m.at).getTime() > 7 * 86400000;
+  if (old) return head + capHtml + note('This file was not saved, and WhatsApp keeps files for only 7 days. Ask the parent to send it again.');
+  return head + capHtml + (x.error ? note(escapeHTML(x.error)) : '') + `<button class="waGetFileBtn mt-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-xs" data-id="${escapeHTML(String(m.id))}"><i class="fas fa-download mr-1"></i>Get the file</button>`;
+ }
+ const ref = escapeHTML('sbpriv://private-docs/' + x.path);
+ const size = x.size ? (x.size > 1048576 ? (x.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(x.size / 1024)) + ' KB') : '';
+ const open = `<a href="${ref}" target="_blank" rel="noopener" class="inline-block mt-1 bg-white border px-3 py-1.5 rounded text-xs text-emerald-700"><i class="fas fa-up-right-from-square mr-1"></i>Open${size ? ' (' + size + ')' : ''}</a>`;
+ if (kind === 'image' || kind === 'sticker') return `<a href="${ref}" target="_blank" rel="noopener" title="Open full size"><img src="${ref}" alt="${title}" style="display:block;max-width:100%;max-height:${kind === 'sticker' ? 120 : 260}px;min-height:40px;border-radius:8px;background:#f3f4f6"></a>${capHtml}`;
+ if (kind === 'audio') return head + `<audio controls preload="none" src="${ref}" style="display:block;width:260px;max-width:100%;margin-top:4px"></audio>` + open;
+ if (kind === 'video') return head + `<video controls preload="none" playsinline src="${ref}" style="display:block;width:280px;max-width:100%;max-height:260px;margin-top:4px;border-radius:8px;background:#111"></video>` + open + capHtml;
+ return head + open + capHtml;
+}
 function _waConversations(){
  const msgs = (_waInbox.messages || []).slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
  const by = {};
@@ -25645,7 +25675,7 @@ function _renderWaInbox(){
     ${WA.canManage() ? `<button id="waDelChatBtn" class="bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 px-3 py-1.5 rounded text-xs" title="Remove this whole conversation from the portal"><i class="fas fa-trash mr-1"></i>Delete chat</button>` : ''}</div>
    </div>
    <div class="p-3 space-y-2 overflow-y-auto" style="max-height:420px" id="waThread">${open.msgs.map(m => `<div class="flex ${m.dir === 'in' ? '' : 'justify-end'}">
-     <div class="max-w-[80%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${m.dir === 'in' ? 'bg-white border' : m.bot ? 'bg-emerald-50 border border-emerald-100' : 'bg-emerald-600 text-white'}">${_waFmt(String(m.text || '').slice(0, 1500))}
+     <div class="max-w-[80%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${m.dir === 'in' ? 'bg-white border' : m.bot ? 'bg-emerald-50 border border-emerald-100' : 'bg-emerald-600 text-white'}">${_waBody(m)}
       <div class="text-[10px] mt-1 ${m.dir === 'in' || m.bot ? 'text-gray-400' : 'text-emerald-100'}">${m.dir === 'in' ? (m.needsReply && !m.handled ? '⚠ for the office · ' : '') : (m.bot ? 'bot · ' : (m.by ? escapeHTML(m.by) + ' · ' : ''))}${_waAgo(m.at)}${m.status ? ' · ' + escapeHTML(m.status) : ''}${m.error ? ' · <b>' + escapeHTML(m.error) + '</b>' : ''}</div></div></div>`).join('')}</div>
    <div class="p-3 border-t">${within24 ? `<textarea id="waReplyBox" rows="2" class="w-full text-sm" placeholder="Type a reply… (it goes from the school number)"></textarea>
      <div class="flex justify-between items-center mt-2"><span class="text-[11px] text-gray-500">Free replies are possible for 24 hours after the parent's last message.</span><button id="waReplyBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm"><i class="fas fa-paper-plane mr-1"></i>Send</button></div>`
@@ -25778,6 +25808,16 @@ function _waQrPng(){
  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SCHOOL_WA_QR_SVG);
 }
 function attachWhatsAppCentreEvents(){
+ document.querySelectorAll('.waGetFileBtn').forEach(b => b.addEventListener('click', async () => {
+  b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Getting the file…';
+  try {
+   const r = await WA.call({ action: 'fetch_media', id: b.dataset.id });
+   const msg = (_waInbox.messages || []).find(x => String(x.id) === b.dataset.id);
+   if (msg && r.media) msg.media = r.media;
+   if (!r.ok) throw new Error(r.error || 'Could not get the file');
+  } catch (e) { alert(/Unknown action/i.test(e.message) ? 'Please deploy the new whatsapp-send function in Supabase first.' : e.message); }
+  const y = document.getElementById('waThread')?.scrollTop || 0; renderApp(); const t = document.getElementById('waThread'); if (t) t.scrollTop = y;
+ }));
  document.getElementById('waDelChatBtn')?.addEventListener('click', async () => {
   const ph = _waOpenPhone; if (!ph) return;
   if (!confirm(`Delete the whole WhatsApp conversation with +${ph} from the portal?\n\nThis cannot be undone. Messages already on that phone stay there, and the number will be asked to confirm again (date of birth) next time.`)) return;
