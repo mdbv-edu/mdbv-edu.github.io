@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-28.86">
+<meta name="mdbv-build" content="2026-12-28.87">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6398,6 +6398,14 @@ async function applyStudentPatch(patch, progressCb){
    report.applied.push(`Salary cheque ${cheque}: ${lbl}, ${items.length} staff, Rs ${total.toLocaleString('en-IN')}`);
   }
  }
+ // 5h) Timetable, bus routes and date sheets (kept in the school settings record). What is already there is not replaced unless the file says so.
+ if (patch.schoolSettings && typeof patch.schoolSettings === 'object') {
+  const o = { ...(DB.getObject('schoolInfra') || {}) }, nm = k => k === 'timetable' ? 'Timetable' : k === 'busRoutes' ? 'Bus routes' : `Date sheet ${(patch.schoolSettings[k] || {}).name || ''}`; let n = 0;
+  Object.keys(patch.schoolSettings).filter(k => k === 'timetable' || k === 'busRoutes' || /^exam_/.test(k)).forEach(k => {
+   if (o[k] && !(patch.replaceSettings || []).includes(k)) { report.skipped.push(`${nm(k)}: already in the portal, left as it is`); return; }
+   o[k] = patch.schoolSettings[k]; n++; report.applied.push(`${nm(k)} added`); });
+  if (n) DB.setObject('schoolInfra', o);
+ }
  // 5g) Saved financial-model plans: refresh from today's records, fill next year's fees, set values (dotted paths).
  if (Array.isArray(patch.finModels) && patch.finModels.length) {
   const saved = getFinModels(); let n = 0;
@@ -6605,6 +6613,20 @@ function renderOwnerDashboard(){
   </div>`;
  }
 
+ // Timetable
+ if (ownerView === 'timetable') {
+  return `<div class="p-4 md:p-6 mx-auto portal-wide">
+   <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+    <div>
+     <button id="ownerBackBtn" class="text-gray-600 hover:text-gray-900 text-sm mb-1"><i class="fas fa-arrow-left mr-1"></i>Back to Dashboard</button>
+     <h1 class="text-xl md:text-2xl font-bold"><i class="fas fa-crown text-amber-500 mr-2"></i>Owner · Timetable &amp; Substitutes</h1>
+     <p class="text-gray-600 text-xs">${currentUser.name}</p>
+    </div>
+    <button id="logoutBtn" class="bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-sm font-medium"><i class="fas fa-sign-out-alt mr-1"></i>Logout</button>
+   </div>
+   ${TT.render()}
+  </div>`;
+ }
  // Date sheet, admit cards, certificates
  if (ownerView === 'examdesk') {
   return `<div class="p-4 md:p-6 mx-auto portal-wide">
@@ -7132,7 +7154,7 @@ function renderOwnerDashboard(){
 var ADMIN_CATEGORIES = [
  {key:'main',       label:'Dashboard',        icon:'gauge-high',     tabs:['dashboard']},
  {key:'people',     label:'People',           icon:'users',          tabs:['users','students','teachers']},
- {key:'academics',  label:'Academics',        icon:'graduation-cap', tabs:['homework','marks','examdesk','ptm','resources','reportcards','activities','gallery','calendar']},
+ {key:'academics',  label:'Academics',        icon:'graduation-cap', tabs:['homework','marks','timetable','examdesk','ptm','resources','reportcards','activities','gallery','calendar']},
  {key:'attendance', label:'Attendance',       icon:'calendar-check', tabs:['attendance','staffattendance']},
  {key:'finance',    label:'Finance & Assets', icon:'sack-dollar',    tabs:['feestructure','bank','vehicles','maintenance','inventory']},
  {key:'comms',      label:'Communication',    icon:'bullhorn',       tabs:['whatsapp','notices','broadcast','enquiries']},
@@ -7141,7 +7163,7 @@ var ADMIN_CATEGORIES = [
 var PRINCIPAL_CATEGORIES = [
  {key:'main',       label:'Dashboard',   icon:'gauge-high',     tabs:['dashboard']},
  {key:'people',     label:'People',      icon:'users',          tabs:['students','teachers','appraisal','facultygap']},
- {key:'academics',  label:'Academics',   icon:'graduation-cap', tabs:['homework','marks','examdesk','reportcards','resources','ptm','activities','gallery','calendar']},
+ {key:'academics',  label:'Academics',   icon:'graduation-cap', tabs:['homework','marks','timetable','examdesk','reportcards','resources','ptm','activities','gallery','calendar']},
  {key:'attendance', label:'Attendance',  icon:'calendar-check', tabs:['studentattendance','staffattendance','attendance']},
  {key:'finance',    label:'Fees',        icon:'chart-column',   tabs:['feedashboard','feereminders']},
  {key:'comms',      label:'Communication',icon:'bullhorn',      tabs:['whatsapp','notices','broadcast','enquiries']},
@@ -7181,6 +7203,7 @@ function renderAdminPanel(){
   {id:'compliance',label:'Compliance',icon:'shield-halved'},
   {id:'notices',label:'Notice Board',icon:'thumbtack'},
   {id:'feestructure',label:'Fee Structure',icon:'indian-rupee-sign'},
+  {id:'timetable',label:'Timetable & Substitutes',icon:'table-cells-large'},
   {id:'examdesk',label:'Date Sheet & Admit Cards',icon:'calendar-day'},
   {id:'reportcards',label:'Report Cards',icon:'file-lines'},
   {id:'enquiries',label:'Admissions & prospects',icon:'user-plus'},
@@ -7237,6 +7260,7 @@ function renderAdminTabContent(){
   case 'compliance':return renderComplianceTab();
   case 'notices':return renderNoticesTab();
   case 'feestructure':return renderFeeStructureTab();
+  case 'timetable':return TT.render();
   case 'examdesk':return EXD.render();
   case 'reportcards':return renderReportCardsTab();
   case 'enquiries':return renderEnquiriesTab();
@@ -9661,6 +9685,7 @@ function renderVehicles(){
  const vehicles=get('vehicles'),moves=get('routeMovements');
  return `<div>
   <div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h2 class="text-lg font-bold"><i class="fas fa-bus text-blue-600 mr-1"></i>Vehicles & Routes</h2><div class="flex gap-2"><button id="addVeh" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-sm">+ Vehicle</button><button id="addMove" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-sm">+ Log Movement</button></div></div>
+  ${BUS.panel()}
   <h3 class="font-semibold mt-3 mb-1">Vehicles</h3><div class="overflow-x-auto"><table class="border"><thead><tr><th>Vehicle No</th><th>Driver</th><th>Route</th><th>Capacity</th><th>Papers due</th><th>Status</th><th>Action</th></tr></thead><tbody>${vehicles.map(v=>`<tr><td>${v.vehicleNo}</td><td>${v.driver}</td><td>${v.route||'-'}</td><td>${v.capacity||'-'}</td><td class="text-xs">${_vehNextPaper(v)}</td><td><span class="pill pill-${v.status==='Inactive'?'red':'green'}">${v.status||'Active'}</span></td><td><button class="editVeh text-blue-600 mr-2" data-id="${v.id}" title="Edit"><i class="fas fa-edit"></i></button><button class="delVeh text-red-600" data-id="${v.id}" title="Delete"><i class="fas fa-trash"></i></button></td></tr>`).join('')}</tbody></table></div>
   <h3 class="font-semibold mt-5 mb-1">Route Movements</h3><div class="overflow-x-auto"><table class="border"><thead><tr><th>Date</th><th>Departure</th><th>Arrival</th><th>Status</th><th>Action</th></tr></thead><tbody>${moves.map(m=>`<tr><td>${m.date}</td><td>${m.departure}</td><td>${m.arrival}</td><td>${m.status}</td><td><button class="delMove text-red-600" data-id="${m.id}"><i class="fas fa-trash"></i></button></td></tr>`).join('')}</tbody></table></div>
   <div id="vehModal" class="hidden modal"><div class="modal-content"><h3 class="font-bold mb-3" id="vehModalTitle">Add Vehicle</h3><input type="hidden" id="vehEditId"><div class="space-y-2"><input id="vehNo" placeholder="Number"><input id="vehDriver" placeholder="Driver"><input id="vehRoute" placeholder="Route"><input id="vehCap" type="number" placeholder="Capacity"><select id="vehStatus"><option>Active</option><option>Inactive</option></select><div class="text-xs font-semibold text-gray-600 pt-1">Papers — the owner and principal get a reminder 30, 15, 7, 3 and 1 days before each date</div><div class="grid grid-cols-2 gap-2"><label class="text-xs text-gray-600">Insurance valid until<input type="date" id="veh_insuranceExpiry"></label><label class="text-xs text-gray-600">Fitness certificate valid until<input type="date" id="veh_fitnessExpiry"></label><label class="text-xs text-gray-600">Permit valid until<input type="date" id="veh_permitExpiry"></label><label class="text-xs text-gray-600">Pollution (PUC) valid until<input type="date" id="veh_pucExpiry"></label><label class="text-xs text-gray-600">Road tax valid until<input type="date" id="veh_taxExpiry"></label></div></div><div class="flex justify-end gap-2 mt-3"><button class="closeModal bg-gray-300 px-3 py-1.5 rounded">Cancel</button><button id="saveVehModal" class="bg-indigo-600 text-white px-3 py-1.5 rounded">Save</button></div></div></div>
@@ -11497,6 +11522,7 @@ const PRINCIPAL_TAB_INFO = {
  facultygap:{label:'Faculty Gap Analysis', icon:'table-cells', color:'#4f46e5', action:'Open Gap Analysis', desc:'Class x subject matrix of who teaches what — and exactly where you are short of teachers.'},
  homework:{label:'Homework', icon:'book-open', color:'#d97706', action:'Review Homework', desc:'See what every teacher has posted, with attachments. Filter by class or teacher.'},
  marks:{label:'Enter Marks', icon:'pen-to-square', color:'#9333ea', action:'Enter Marks', desc:'Enter exam marks or grades for any class and subject — useful when a teacher is unavailable.'},
+ timetable:{label:'Timetable & Substitutes', icon:'table-cells-large', color:'#4f46e5', action:'Open', desc:'Class and teacher timetables, and who can take the periods of an absent teacher.'},
  examdesk:{label:'Date Sheet & Admit Cards', icon:'calendar-day', color:'#b45309', action:'Open', desc:'Exam timetable for every class, admit cards with photos, and bonafide and character certificates.'},
  reportcards:{label:'Report Cards', icon:'file-lines', color:'#7c3aed', action:'Report Cards', desc:'Generate and print term report cards for any class.'},
  resources:{label:'Syllabus & Resources', icon:'book-open-reader', color:'#4f46e5', action:'Open Catalog', desc:'CBSE/NCERT syllabus links and the school\u2019s own resource library.'},
@@ -11559,6 +11585,7 @@ function renderPrincipalPanel(){
   {id:'facultygap',label:'Faculty Gap Analysis',icon:'table-cells'},
   {id:'homework',label:'Homework',icon:'book-open'},
   {id:'marks',label:'Enter Marks',icon:'pen-to-square'},
+  {id:'timetable',label:'Timetable & Substitutes',icon:'table-cells-large'},
   {id:'examdesk',label:'Date Sheet & Admit Cards',icon:'calendar-day'},
   {id:'reportcards',label:'Report Cards',icon:'file-lines'},
   {id:'resources',label:'Syllabus & Resources',icon:'book-open-reader'},
@@ -11660,6 +11687,7 @@ function renderPrincipalTabContent(){
  else if(activePrincipalTab==='ptm')return renderPtmManagement();
  else if(activePrincipalTab==='compliance')return renderComplianceTab();
  else if(activePrincipalTab==='notices')return renderNoticesTab();
+ else if(activePrincipalTab==='timetable')return TT.render();
  else if(activePrincipalTab==='examdesk')return EXD.render();
  else if(activePrincipalTab==='reportcards')return renderReportCardsTab();
  else if(activePrincipalTab==='appraisal')return renderTeacherAppraisalTab();
@@ -15200,6 +15228,7 @@ function renderTeacherPanel(){
   {id:'homework',   label:'Homework',   icon:'book-open'},
   {id:'marks',      label:'Marks',      icon:'pen-to-square'},
   {id:'curriculum', label:'Curriculum', icon:'calendar-days'},
+  {id:'timetable',  label:'My timetable',  icon:'table-cells-large'},
   {id:'resources',  label:'Resources',  icon:'book-open-reader'},
   {id:'ptm',        label:'PTM',        icon:'people-arrows'},
   {id:'class',      label:'My Class',   icon:'users'},
@@ -15232,6 +15261,7 @@ function renderTeacherTabContent(){
   case 'homework':   return renderTchHomework();
   case 'marks':      return renderTchMarks();
   case 'curriculum': return renderTchCurriculum();
+  case 'timetable':  return TT.render();
   case 'resources':  return renderResourceCatalog();
   case 'ptm':        return renderTchPTM();
   case 'class':      return renderTchClass();
@@ -19699,7 +19729,7 @@ function _ownerQuickLinks(){
    </div></div>`;
 }
 function _ownerCategoryTiles(){
- const counts = { finance:10, academics:5, people:3, attendance:3, admin:4 };
+ const counts = { finance:10, academics:6, people:3, attendance:3, admin:4 };
  const tile = (key) => { const s=OWNER_SECTIONS[key];
   return `<button class="ownerSecTile text-left bg-white border-2 rounded-2xl p-5 hover:shadow-md transition group" style="border-color:${s.color}33" data-sec="${key}">
     <div class="flex items-center gap-3">
@@ -19743,6 +19773,7 @@ function _ownerSectionCards(section){
   academics: [
    {btn:'ownerOpenHomeworkBtn', title:'Homework', icon:'book-open', color:'#d97706', action:'Review Homework', desc:'See what every teacher has posted — with attachments. Filter by class or teacher.'},
    {btn:'ownerOpenResourcesBtn', title:'Syllabus & Resources', icon:'book-open-reader', color:'#4f46e5', action:'Open Catalog', desc:'CBSE/NCERT syllabus links plus the school\u2019s own resource library.', meta:`${getResources().length} resources`},
+   {btn:'ownerOpenTimetableBtn', title:'Timetable & Substitutes', icon:'table-cells-large', color:'#4f46e5', action:'Open', desc:'Class and teacher timetables, and who can take the periods of an absent teacher.'},
    {btn:'ownerOpenExamDeskBtn', title:'Date Sheet & Admit Cards', icon:'calendar-day', color:'#b45309', action:'Open', desc:'Exam timetable for every class, admit cards with photos, and bonafide and character certificates.'},
    {btn:'ownerOpenReportCardsBtn', title:'Report Cards', icon:'file-lines', color:'#7c3aed', action:'Report Cards', desc:'Generate and print term report cards for any class.', meta:`${getExamMarks().length} marks recorded`},
    {btn:'ownerOpenPtmBtn', title:'Parent-Teacher Meetings', icon:'people-arrows', color:'#a21caf', action:'Open PTM', desc:'Schedule PTMs; teachers record which parents attended.'},
@@ -21567,8 +21598,9 @@ const _VILLAGE_ALIASES = {
  'shahpurbanganga':'Banganga','banganga':'Banganga','bangangaa':'Banganga',
  'johny':'Johri','johri':'Johri','johari':'Johri','johdi':'Johri',
  'barnawa':'Barnawa','barnava':'Barnawa','baranawa':'Barnawa','barnaua':'Barnawa',
- 'binauli':'Binauli','binoli':'Binauli','jiwana':'Jiwana','jiwna':'Jiwana','khiwai':'Khiwai','khiwi':'Khiwai',
+ 'binauli':'Binauli','binoli':'Binauli','jiwana':'Jiwana','jiwna':'Jiwana','khiwai':'Khiwai','khiwi':'Khiwai','kihiwai':'Khiwai',
  'sirsali':'Sirsali','sirsaligarh':'Sirsalgarh','sirsalgarh':'Sirsalgarh','mangrauli':'Mangrauli','mukimpura':'Mukimpura','makimpura':'Mukimpura',
+ 'dulagarhi':'Dulla Garhi','dullagarhi':'Dulla Garhi','gadidulha':'Dulla Garhi','pichhokra':'Pichokra',
  'dadri':'Dadri','pichokra':'Pichokra','picholera':'Pichokra','jiwanaguliyan':'Jiwana','jiwanagulija':'Jiwana','chirchita':'Chirchita','bijwara':'Bijwara'
 };
 function _villageName(v){
@@ -26614,6 +26646,7 @@ function attachOwnerEvents(){
   ownerView = 'compliance';
   renderApp();
  });
+ document.getElementById('ownerOpenTimetableBtn')?.addEventListener('click', () => { ownerView = 'timetable'; renderApp(); });
  document.getElementById('ownerOpenExamDeskBtn')?.addEventListener('click', () => { ownerView = 'examdesk'; renderApp(); });
  document.getElementById('ownerOpenFormsBtn')?.addEventListener('click', () => { ownerView = 'forms'; renderApp(); });
  document.getElementById('ownerOpenEnquiriesBtn')?.addEventListener('click', () => { ownerView = 'enquiries'; renderApp(); });
@@ -32226,7 +32259,10 @@ const EXD = {
  openId: null, creating: false, view: 'sheet', cls: '', off: new Set(), q: '',
  ORDER: ['Pre Nursery','Nursery','LKG','UKG','1','2','3','4','5','6','7','8','9','10','11','12'],
  // Classes 11-12: papers of different streams share a day
- SENIOR: [['English'],['Physics','History'],['Mathematics','Biology','Geography'],['Chemistry','Political Science'],['Physical Education'],['Economics'],['Fine Arts']],
+ SENIOR: [['English'],['History','Biology','Mathematics'],['Physical Education'],['Geography','Economics','Physics'],['Fine Arts'],['Chemistry','Political Science']],
+ MINOR: ['Drawing','General Knowledge','Reasoning','Computer','Sanskrit'],
+ sn(c, s){ return s === 'Computer' && (String(c) === '9' || String(c) === '10') ? 'IT' : s; },   // Classes 9 and 10 sit Information Technology
+ opts(c){ const L = subjectsForClass(c); return ['Pre Nursery','Nursery','LKG','UKG'].includes(String(c)) ? L.concat(['English','Hindi','Mathematics'].map(s => s + ' (Oral)')) : L; },
  STREAM: { PCM: ['English','Physics','Chemistry','Mathematics','Physical Education','Fine Arts'], PCB: ['English','Physics','Chemistry','Biology','Physical Education','Fine Arts'],
   Humanities: ['English','History','Political Science','Geography','Economics','Physical Education','Fine Arts'] },
  RULES: 'Bring this admit card to every paper.\nReach school by the reporting time. No extra time is given for coming late.\nBring your own pen, pencil and geometry box. Borrowing is not allowed.\nMobile phones, smart watches and calculators are not allowed in the exam room.\nAny change in the date sheet will be told by the school office.',
@@ -32253,12 +32289,14 @@ const EXD = {
    plan[c] = (c === '11' || c === '12') ? this.SENIOR.map(g => g.filter(s => mine.includes(s))).filter(g => g.length) : mine.map(s => [s]);
    need = Math.max(need, plan[c].length);
   });
+  const src = x.from && this.get(x.from), sd = src ? this.dates(src) : [];
+  if (src) { need = sd.length; x.classes.forEach(c => { const r = (src.rows || {})[c]; if (r && Object.keys(r).length) plan[c] = sd.map(k => r[k] || []); else need = Math.max(need, plan[c].length); }); }
   const days = []; let dt = x.start, guard = 0;
   while (days.length < need && guard++ < 200) {
    if (!WORK.isOff(dt)) { days.push(dt); for (let g = 0; g < (x.gap || 0); g++) { do { dt = this.next(dt); } while (WORK.isOff(dt) && guard++ < 200); } }
    dt = this.next(dt);
   }
-  x.classes.forEach(c => { rows[c] = {}; plan[c].forEach((g, i) => { if (days[i]) rows[c][days[i]] = g; }); });
+  x.classes.forEach(c => { rows[c] = {}; plan[c].forEach((g, i) => { if (days[i] && g.length) rows[c][days[i]] = g; }); });
   x.rows = rows; x.days = days; return x;
  },
  checks(x){
@@ -32267,7 +32305,7 @@ const EXD = {
    const got = this.papers(x, c), subs = got.map(p => p.sub), miss = subjectsForClass(c).filter(s => !subs.includes(s));
    if (miss.length) out.push(`${this.lbl(c)}: no paper for ${miss.join(', ')}`);
    const dup = [...new Set(subs.filter((s, i) => subs.indexOf(s) !== i))]; if (dup.length) out.push(`${this.lbl(c)}: ${dup.join(', ')} is on two days`);
-   if (c !== '11' && c !== '12') { const r = x.rows[c] || {}; Object.keys(r).filter(k => (r[k] || []).length > 1).forEach(k => out.push(`${this.lbl(c)}: two papers on ${this.d(k)}`)); }
+   if (c !== '11' && c !== '12') { const r = x.rows[c] || {}; Object.keys(r).filter(k => (r[k] || []).filter(s => !this.MINOR.includes(s) && !/oral/i.test(s)).length > 1).forEach(k => out.push(`${this.lbl(c)}: two main papers on ${this.d(k)}`)); }
   });
   this.dates(x).filter(k => WORK.isOff(k)).forEach(k => out.push(`${this.d(k)} is a ${this.day(k) === 'Sunday' ? 'Sunday' : 'holiday'}`));
   return out;
@@ -32313,8 +32351,9 @@ const EXD = {
      ${F('Exam', `<select id="exdName" class="${I}">${examNamesFor(null).filter(n => n !== 'Class Test').map(n => `<option>${this.e(n)}</option>`).join('')}</select>`)}
      ${F('Exam name, if “Other”', `<input id="exdOther" class="${I}">`)}
      ${F('First paper on', `<input type="date" id="exdStart" class="${I}">`)}
-     ${F('Exam time', `<input id="exdTime" class="${I}" placeholder="e.g. 9:30 AM to 12:30 PM">`)}
+     ${F('Exam time', `<input id="exdTime" class="${I}" value="${this.e((this.all().find(x => x.time) || {}).time)}" placeholder="e.g. 9:30 AM to 12:30 PM">`)}
      ${F('Reporting time', `<input id="exdReport" class="${I}" placeholder="e.g. 9:00 AM">`)}
+     ${F('Order of papers', `<select id="exdFrom" class="${I}">${this.all().sort((a, b) => b.classes.length - a.classes.length).map(x => `<option value="${x.id}">Same as ${this.e(x.name)} ${this.e(x.session)} (${x.classes.length} classes)</option>`).join('')}<option value="">Portal's own order</option></select>`)}
      ${F('Free days between papers', `<select id="exdGap" class="${I}"><option value="0">None: a paper every working day</option><option value="1">1 working day</option><option value="2">2 working days</option></select>`)}
     </div>
     <div class="text-xs font-medium text-gray-700 mt-4 mb-1">Classes</div>
@@ -32342,8 +32381,8 @@ const EXD = {
     <tbody>${ds.map(dt => `<tr class="border-t"><td class="px-3 py-2 align-top" style="position:sticky;left:0;background:#fff;z-index:1"><b>${this.d(dt)}</b><div class="text-xs text-gray-500">${this.day(dt)}</div>
       <button data-exd="moveday" data-dt="${dt}" class="text-xs text-indigo-700 mr-2">Change</button><button data-exd="delday" data-dt="${dt}" class="text-xs text-red-700">Remove</button></td>
       ${x.classes.map(c => { const cur = ((x.rows[c] || {})[dt]) || [];
-       return `<td class="px-2 py-2 align-top">${cur.map(s => `<span class="inline-flex items-center gap-1 bg-indigo-50 text-indigo-900 rounded px-2 py-1 mr-1 mb-1">${this.e(s)}<button data-exd="delsub" data-c="${c}" data-dt="${dt}" data-s="${this.e(s)}" aria-label="Remove ${this.e(s)}" class="text-indigo-400 hover:text-red-600 font-bold">×</button></span>`).join('')}
-        <select data-exs="${c}" data-dt="${dt}" class="border rounded text-xs px-1 py-1 text-gray-500" style="width:auto;max-width:130px"><option value="">+ Subject</option>${subjectsForClass(c).filter(s => !cur.includes(s)).map(s => `<option>${this.e(s)}</option>`).join('')}</select></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+       return `<td class="px-2 py-2 align-top">${cur.map(s => `<span class="inline-flex items-center gap-1 bg-indigo-50 text-indigo-900 rounded px-2 py-1 mr-1 mb-1">${this.e(this.sn(c, s))}<button data-exd="delsub" data-c="${c}" data-dt="${dt}" data-s="${this.e(s)}" aria-label="Remove ${this.e(s)}" class="text-indigo-400 hover:text-red-600 font-bold">×</button></span>`).join('')}
+        <select data-exs="${c}" data-dt="${dt}" class="border rounded text-xs px-1 py-1 text-gray-500" style="width:auto;max-width:130px"><option value="">+ Subject</option>${this.opts(c).filter(s => !cur.includes(s)).map(s => `<option value="${this.e(s)}">${this.e(this.sn(c, s))}</option>`).join('')}</select></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
    <div class="flex flex-wrap gap-2"><button data-exd="print" class="${this.B}bg-amber-600 hover:bg-amber-700 text-white"><i class="fas fa-print mr-1"></i>Print date sheet</button>
     <button data-exd="view" data-k="cards" class="${this.B}bg-indigo-600 hover:bg-indigo-700 text-white"><i class="fas fa-id-badge mr-1"></i>Admit cards</button>
     <button data-exd="del" class="${this.B}bg-white border border-red-200 text-red-700 ml-auto">Delete</button></div>`;
@@ -32378,14 +32417,14 @@ const EXD = {
    return `<section class="pg">${LH.head({})}<h1>Date sheet: ${this.e(x.name)} ${this.e(x.session)}</h1>
     <div class="tm">${!own && x.time ? `Time: <b>${this.e(x.time)}</b>` : ''}${x.report ? ` &nbsp;&nbsp; Reporting time: <b>${this.e(x.report)}</b>` : ''}</div>
     <table><thead><tr><th style="width:108px">Date and day</th>${g.map(c => `<th>${this.lbl(c)}${own && this.time(x, c) ? `<div class="t">${this.e(this.time(x, c))}</div>` : ''}</th>`).join('')}</tr></thead>
-    <tbody>${ds.map(dt => `<tr><td class="dt"><b>${this.d(dt)}</b><br>${this.day(dt)}</td>${g.map(c => { const v = (x.rows[c] || {})[dt] || []; return `<td class="${v.length ? '' : 'nil'}">${v.map(s => this.e(s)).join('<br>')}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
+    <tbody>${ds.map(dt => `<tr><td class="dt"><b>${this.d(dt)}</b><br>${this.day(dt)}</td>${g.map(c => { const v = (x.rows[c] || {})[dt] || []; return `<td class="${v.length ? '' : 'nil'}">${v.map(s => this.e(this.sn(c, s))).join('<br>')}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
     <div class="sg"><span>Exam in-charge</span><span>Principal</span></div></section>`; }).join('');
   this.out(`Date sheet ${x.name} ${x.session}`, `@page{size:A4 landscape;margin:8mm}.pg{width:278mm;margin:0 auto;break-after:page}.pg:last-of-type{break-after:auto}.pg .lh{max-width:190mm;margin:0 auto 6px}h1{font-size:19px;text-align:center;margin:4px 0;color:#1e2e64}.tm{text-align:center;font-size:13px;margin-bottom:7px;min-height:4px}
    table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #64748b;padding:5px 4px;text-align:center;font-size:12px;line-height:1.3;overflow-wrap:break-word}th{background:#1e2e64;color:#fff;font-size:12.5px}.t{font-weight:normal;font-size:10px}.dt{background:#f1f5f9}.nil{background:#f8fafc}tr{break-inside:avoid}.sg{display:flex;justify-content:space-between;margin-top:42px;font-size:13px;font-weight:bold;padding:0 20px}`, body);
  },
  card(x, s){
   const own = this.subjectsOf(s), P = this.papers(x, String(s.class)).filter(p => !own || own.includes(p.sub)), t = this.time(x, String(s.class));
-  const rows = P.map(p => `<tr><td>${this.d(p.dt)}</td><td>${this.day(p.dt).slice(0, 3)}</td><td class="l">${this.e(p.sub)}</td><td></td></tr>`), half = P.length > 6 ? Math.ceil(P.length / 2) : P.length;
+  const rows = P.map(p => `<tr><td>${this.d(p.dt)}</td><td>${this.day(p.dt).slice(0, 3)}</td><td class="l">${this.e(this.sn(s.class, p.sub))}</td><td></td></tr>`), half = P.length > 6 ? Math.ceil(P.length / 2) : P.length;
   const T = r => r.length ? `<table><thead><tr><th style="width:23%">Date</th><th style="width:12%">Day</th><th>Subject</th><th style="width:24%">Invigilator</th></tr></thead><tbody>${r.join('')}</tbody></table>` : '';
   const f = (k, v) => `<div><span>${k}</span><b>${this.e(v)}</b></div>`;
   return `<div class="cd">${LH.head({ compact: true })}<div class="tt">ADMIT CARD <span>${this.e(x.name)} ${this.e(x.session)}</span></div>
@@ -32469,7 +32508,7 @@ const EXD = {
    const v = i => document.getElementById(i).value.trim(), cl = [...document.querySelectorAll('.exdCls:checked')].map(i => i.value), name = v('exdName') === 'Other' ? v('exdOther') : v('exdName');
    if (!name) return alert('Write the exam name.'); if (!v('exdStart')) return alert('Choose the date of the first paper.'); if (!cl.length) return alert('Tick at least one class.');
    if (this.all().some(e => e.name === name && e.session === this.session(v('exdStart')) && e.classes.some(c => cl.includes(c))) && !confirm(`There is already a ${name} date sheet for some of these classes. Make another?`)) return;
-   const n = this.fill({ id: String(Date.now()), name, session: this.session(v('exdStart')), start: v('exdStart'), gap: Number(v('exdGap')) || 0, time: v('exdTime'), report: v('exdReport'), times: {}, classes: cl, rules: this.RULES });
+   const n = this.fill({ id: String(Date.now()), name, session: this.session(v('exdStart')), start: v('exdStart'), gap: Number(v('exdGap')) || 0, from: v('exdFrom'), time: v('exdTime'), report: v('exdReport'), times: {}, classes: cl, rules: this.RULES });
    this.put(n); this.creating = false; this.openId = n.id; this.view = 'sheet'; this.refresh(); return showToast('Date sheet made. Check each paper.');
   }
   if (!x) return;
@@ -32501,6 +32540,215 @@ const EXD = {
  }
 };
 EXD.start();
+</script>
+<!-- ===== Timetable, substitute teachers, bus routes (data is kept in the database, never in this file) ===== -->
+<script>
+const TT = {
+ view: 'today', cls: '', tid: '', date: '', DAYS: ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], SD: ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+ B: 'px-3 py-2 rounded-lg text-sm font-medium ',
+ e(v){ return escapeHTML(v == null ? '' : v); },
+ can(){ return EXD.can(); },
+ data(){ const t = (DB.getObject('schoolInfra') || {}).timetable; return t && t.cls ? t : { bells: { jr: [], sr: [] }, cls: {} }; },
+ save(t){ const o = { ...(DB.getObject('schoolInfra') || {}) }; o.timetable = { ...t, by: currentUser.name, at: new Date().toISOString() }; DB.setObject('schoolInfra', o); },
+ edit(fn){ const t = JSON.parse(JSON.stringify(this.data())); fn(t); this.save(t); },
+ lbl(c){ const m = String(c).split(' '); return EXD.lbl(m[0]) + (m[1] ? ' ' + m[1] : ''); },
+ classes(){ const t = this.data(), k = c => EXD.ORDER.indexOf(c.split(' ')[0]) * 10 + (/Arts/.test(c) ? 1 : 0); return Object.keys(t.cls).sort((a, b) => k(a) - k(b)); },
+ bell(c){ const t = this.data(); return (t.bells || {})[(t.cls[c] || {}).bell || 'jr'] || []; },
+ min(s){ const m = String(s || '').match(/(\d+):(\d+)/); if (!m) return null; let h = +m[1]; if (h < 7) h += 12; return h * 60 + +m[2]; },
+ tm(c, p){ const b = this.bell(c)[p - 1]; return b ? b[0] + ' – ' + b[1] : ''; },
+ name(id){ const t = getTeachers().find(x => String(x.id) === String(id)); return t ? t.name : ''; },
+ // every lesson as a flat list: {c, p, i, days, s, t}
+ all(){ const t = this.data(), out = []; for (const c of this.classes()) for (const p of Object.keys(t.cls[c].p || {})) t.cls[c].p[p].forEach((x, i) => out.push({ c, p: +p, i, days: String(x.d), s: x.s, t: x.t ? String(x.t) : '' })); return out; },
+ // minutes two lessons share
+ share(a, b){ const x = this.bell(a.c)[a.p - 1], y = this.bell(b.c)[b.p - 1]; if (!x || !y) return a.p === b.p ? 30 : 0; return Math.min(this.min(x[1]), this.min(y[1])) - Math.max(this.min(x[0]), this.min(y[0])); },
+ joint(a, b){ if (a.p !== b.p) return false; const g = /^games?$/i; return (g.test(a.s) && g.test(b.s)) || (a.c.split(' ')[0] === b.c.split(' ')[0] && (a.s.includes(b.s) || b.s.includes(a.s))); },   // Science and Arts sitting together, or two classes at games
+ one(L){ const o = []; L.forEach(x => { const q = o.find(y => y.t === x.t && this.joint(x, y)); if (q) { if (!q.more.includes(x.c)) q.more.push(x.c); } else o.push({ ...x, more: [x.c] }); }); return o; },
+ who(x){ const m = x.more || [x.c], r = [...new Set(m.map(c => c.split(' ')[0]))]; return r.length < m.length || r.length > 1 ? r.map(c => EXD.lbl(c)).join(' and ') : this.lbl(x.c); },
+ clashes(){
+  const L = this.all().filter(x => x.t), out = [];
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; if (a.t !== b.t || this.joint(a, b)) continue;
+   const d = [...a.days].filter(k => b.days.includes(k)); if (d.length && this.share(a, b) > 5) out.push({ a, b, d: d.join(''), t: a.t }); }
+  return out;
+ },
+ dtext(d){ d = [...String(d)].sort().join(''); if (d === '123456') return ''; const n = [...d].map(Number); return n.length > 2 && n.every((v, i) => !i || v === n[i - 1] + 1) ? this.SD[n[0]] + '–' + this.SD[n[n.length - 1]] : n.map(k => this.SD[k]).join(', '); },
+
+ // ---------- substitutes ----------
+ dow(date){ return new Date(date + 'T00:00:00Z').getUTCDay(); },
+ sub(date){ return (DB.getObject('schoolInfra') || {})['sub_' + date] || {}; },
+ setSub(date, v){ const o = { ...(DB.getObject('schoolInfra') || {}) }; o['sub_' + date] = v; const old = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10); Object.keys(o).forEach(k => { if (k.startsWith('sub_') && k.slice(4) < old) delete o[k]; }); DB.setObject('schoolInfra', o); },
+ code(id, date){ return ((getStaffAttendance() || {})[id] || {})[date] || ''; },
+ staff(){ const on = new Set(this.all().map(x => x.t).filter(Boolean)); return getActiveTeachers().filter(t => on.has(String(t.id))); },
+ absent(date){ const s = this.sub(date); if (Array.isArray(s.abs)) return s.abs.map(String); return this.staff().filter(t => ['A', 'CL', 'L'].includes(this.code(t.id, date))).map(t => String(t.id)); },
+ key(x){ return x.c + '|' + x.p + '|' + x.s; },
+ lessons(date, id){ const d = String(this.dow(date)); return this.one(this.all().filter(x => x.t === String(id) && x.days.includes(d)).sort((a, b) => a.p - b.p || a.c.localeCompare(b.c))); },
+ needs(date){ return this.absent(date).flatMap(id => this.lessons(date, id)); },
+ recent(){ const o = DB.getObject('schoolInfra') || {}, n = {}, from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10); Object.keys(o).filter(k => k.startsWith('sub_') && k.slice(4) >= from).forEach(k => Object.values((o[k] || {}).as || {}).forEach(t => { n[t] = (n[t] || 0) + 1; })); return n; },
+ free(date, x, as){
+  const ab = this.absent(date), need = this.needs(date), rec = this.recent();
+  const on = this.all(), sub = String(x.s).toLowerCase();
+  return this.staff().filter(t => !ab.includes(String(t.id))).map(t => {
+   const id = String(t.id), mine = this.lessons(date, id), busy = mine.some(l => this.share(l, x) > 5) || need.some(n => this.key(n) !== this.key(x) && String(as[this.key(n)] || '') === id && this.share(n, x) > 5);
+   if (busy) return null;
+   const extra = Object.keys(as).filter(k => String(as[k]) === id).length, teaches = on.some(l => l.t === id && l.c.split(' ')[0] === x.c.split(' ')[0]), same = on.some(l => l.t === id && String(l.s).toLowerCase() === sub);
+   return { id, name: t.name, load: mine.length + extra, teaches, same, score: mine.length + extra * 3 + (rec[id] || 0) * .5 - (teaches ? 2 : 0) - (same ? 2 : 0) };
+  }).filter(Boolean).sort((a, b) => a.score - b.score);
+ },
+ best(date){ const as = { ...(this.sub(date).as || {}) }; this.needs(date).forEach(x => { if (!as[this.key(x)]) { const f = this.free(date, x, as)[0]; if (f) as[this.key(x)] = f.id; } }); return as; },
+ text(date){
+  const as = this.sub(date).as || {}; return `*Arrangement for ${EXD.d(date)}, ${this.DAYS[this.dow(date)] || 'Sunday'}*\nAbsent: ${this.absent(date).map(i => this.name(i)).join(', ')}\n\n` + this.needs(date).sort((a, b) => a.p - b.p).map(x => `Period ${x.p} (${this.tm(x.c, x.p)}) ${this.who(x)}, ${x.s}: *${as[this.key(x)] ? this.name(as[this.key(x)]) : 'not arranged'}*`).join('\n');
+ },
+
+ // ---------- screens ----------
+ render(){ return `<div id="ttPanel">${this.inner()}</div>`; },
+ refresh(){ const p = document.getElementById('ttPanel'); if (p) p.innerHTML = this.inner(); },
+ empty(){ return '<div class="border rounded-xl p-6 text-center text-sm text-gray-600 bg-white">The timetable has not been entered yet. The office can add it from Import Updates.</div>'; },
+ inner(){
+  if (!this.can()) return this.mineHTML();
+  const has = this.classes().length, tab = (k, l) => `<button data-tt="view" data-k="${k}" class="px-4 py-2 text-sm font-semibold border-b-2 ${this.view === k ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-gray-500'}">${l}</button>`;
+  return `<h2 class="text-lg font-bold mb-2"><i class="fas fa-table-cells-large mr-2" style="color:#4f46e5"></i>Timetable &amp; substitutes</h2>` + (!has ? this.empty() : `<div class="flex flex-wrap border-b mb-4">${tab('today', 'Substitutes')}${tab('class', 'By class')}${tab('teacher', 'By teacher')}${tab('check', 'Clashes and gaps')}</div>
+   ${this.view === 'class' ? this.classHTML() : this.view === 'teacher' ? this.teacherHTML() : this.view === 'check' ? this.checkHTML() : this.todayHTML()}`);
+ },
+ todayHTML(){
+  const date = this.date || WORK.ist().date, d = this.dow(date), ab = this.absent(date), st = this.staff(), as = this.sub(date).as || {}, need = this.needs(date), left = need.filter(x => !as[this.key(x)]).length;
+  const top = `<div class="flex flex-wrap items-end gap-3 mb-3"><label class="text-xs font-medium text-gray-700">Date<input type="date" data-ttd value="${date}" class="block border rounded-lg px-2 py-2 text-sm mt-1"></label><div class="text-sm font-semibold pb-2">${this.DAYS[d] || 'Sunday'}</div></div>`;
+  if (!d) return top + '<p class="text-sm text-gray-600">No school on Sunday.</p>';
+  return top + `<div class="bg-white border rounded-xl p-3 mb-3"><div class="text-sm font-semibold mb-2">Who is absent?</div><div class="flex flex-wrap gap-x-4 gap-y-2">${st.map(t => { const c = this.code(t.id, date); return `<label class="text-sm flex items-center gap-1"><input type="checkbox" data-tta="${t.id}" ${ab.includes(String(t.id)) ? 'checked' : ''} style="width:auto">${this.e(t.name)}${['HDL', 'H'].includes(c) ? ' <span class="text-xs text-amber-700">(half day)</span>' : ''}</label>`; }).join('')}</div>
+    <p class="text-xs text-gray-500 mt-2">Teachers marked absent or on leave in Staff Attendance are ticked already.</p></div>
+   ${need.length ? `<div class="flex flex-wrap items-center gap-2 mb-3"><button data-tt="best" class="${this.B}bg-indigo-600 hover:bg-indigo-700 text-white"><i class="fas fa-wand-magic-sparkles mr-1"></i>Fill the best choices</button><button data-tt="psub" class="${this.B}bg-amber-600 hover:bg-amber-700 text-white"><i class="fas fa-print mr-1"></i>Print</button><button data-tt="wa" class="${this.B}bg-emerald-600 hover:bg-emerald-700 text-white"><i class="fab fa-whatsapp mr-1"></i>Send on WhatsApp</button><span class="text-sm ${left ? 'text-rose-700' : 'text-emerald-700'} font-semibold">${left ? left + ' period' + (left === 1 ? '' : 's') + ' not arranged' : 'All periods arranged'}</span></div>
+   ${ab.map(id => { const L = need.filter(x => x.t === id); return L.length ? `<div class="bg-white border rounded-xl mb-3 overflow-hidden"><div class="bg-gray-100 px-3 py-2 text-sm font-bold">${this.e(this.name(id))}</div>${L.map(x => { const F = this.free(date, x, as), cur = String(as[this.key(x)] || '');
+     return `<div class="flex flex-wrap items-center gap-2 px-3 py-2 border-t text-sm"><span style="width:150px"><b>Period ${x.p}</b><br><span class="text-xs text-gray-500">${this.tm(x.c, x.p)}</span></span><span style="flex:1;min-width:130px">${this.who(x)}<br><span class="text-gray-600">${this.e(x.s)}</span></span>
+      <select data-tts="${this.e(this.key(x))}" class="border rounded-lg px-2 py-2 text-sm" style="width:260px;max-width:100%"><option value="">${F.length ? 'Choose a free teacher' : 'No teacher is free'}</option>${cur && !F.some(f => f.id === cur) ? `<option value="${cur}" selected>${this.e(this.name(cur))} (busy)</option>` : ''}${F.map(f => `<option value="${f.id}" ${f.id === cur ? 'selected' : ''}>${this.e(f.name)} (${f.same ? 'teaches ' + this.e(x.s) + ', ' : f.teaches ? 'knows the class, ' : ''}${f.load} periods today)</option>`).join('')}</select></div>`; }).join('')}</div>` : `<p class="text-sm text-gray-600 mb-2">${this.e(this.name(id))} has no periods on ${this.DAYS[d]}.</p>`; }).join('')}` : `<p class="text-sm text-gray-600">${ab.length ? 'No periods need a substitute.' : 'Nobody is ticked as absent.'}</p>`}`;
+ },
+ // one grid: rows = days, columns = periods
+ grid(n, head, cell, print){
+  const b = print ? 'border:1px solid #64748b;padding:4px 3px;text-align:center;' : '';
+  let h = `<table class="${print ? '' : 'text-sm w-full'}" style="border-collapse:collapse;${print ? 'width:100%;table-layout:fixed' : 'min-width:760px'}"><thead><tr class="bg-gray-100"><th style="${b}${print ? 'width:46px' : ''}" class="px-2 py-2">Day</th>`;
+  for (let p = 1; p <= n; p++) h += `<th style="${b}" class="px-2 py-2">${p}<div style="font-weight:normal;font-size:${print ? 8 : 11}px">${head(p)}</div></th>`;
+  h += '</tr></thead><tbody>';
+  for (let d = 1; d <= 6; d++) { h += `<tr class="border-t"><td style="${b}font-weight:bold" class="px-2 py-2">${this.SD[d]}</td>`; for (let p = 1; p <= n; p++) h += cell(d, p, b); h += '</tr>'; }
+  return h + '</tbody></table>';
+ },
+ cgrid(c, print){
+  const P = this.data().cls[c].p || {}, L = this.all().filter(x => x.c === c), n = Math.max(this.bell(c).length, ...Object.keys(P).map(Number), 1);
+  return this.grid(n, p => this.tm(c, p), (d, p, b) => { const X = L.filter(x => x.p === p && x.days.includes(d));
+   return `<td style="${b}${print ? '' : 'cursor:pointer'}" class="px-2 py-2 text-center align-top${print ? '' : ' hover:bg-indigo-50'}" ${print ? '' : `data-tt="cell" data-c="${this.e(c)}" data-p="${p}"`}>${X.map(x => `<div><b>${this.e(x.s)}</b><div style="font-size:${print ? 9 : 12}px;color:#475569">${x.t ? this.e(this.name(x.t)) : print ? '' : '<span style="color:#be123c">no teacher</span>'}</div></div>`).join('')}</td>`; }, print);
+ },
+ tgrid(id, print){
+  const L = this.all().filter(x => x.t === String(id)), n = Math.max(8, ...L.map(x => x.p)); const jr = (this.data().bells || {}).jr || [];
+  return this.grid(n, p => jr[p - 1] ? jr[p - 1].join(' – ') : '', (d, p, b) => { const X = L.filter(x => x.p === p && x.days.includes(d)), S = this.one(X);
+   return `<td style="${b}" class="px-2 py-2 text-center align-top">${S.map(x => `<div><b>${this.who(x)}</b><div style="font-size:${print ? 9 : 12}px;color:#475569">${this.e(x.s)}${this.tm(x.c, p) !== (jr[p - 1] ? jr[p - 1].join(' – ') : '') ? `<br>${this.tm(x.c, p)}` : ''}</div></div>`).join('')}</td>`; }, print);
+ },
+ pills(list, cur, k){ return `<div class="flex flex-wrap gap-2 mb-3">${list.map(([v, l]) => `<button data-tt="${k}" data-v="${this.e(v)}" class="text-sm rounded-full px-3 py-1 border ${String(v) === String(cur) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700'}">${this.e(l)}</button>`).join('')}</div>`; },
+ classHTML(){
+  const C = this.classes(); if (!C.includes(this.cls)) this.cls = C[0]; const t = this.data();
+  return this.pills(C.map(c => [c, this.lbl(c)]), this.cls, 'cls') + `<p class="text-xs text-gray-500 mb-2">Press a period to change its subject, teacher or days.</p><div class="overflow-x-auto border rounded-xl bg-white mb-3">${this.cgrid(this.cls)}</div>
+   <div class="flex flex-wrap gap-2 mb-4"><button data-tt="pcls" class="${this.B}bg-amber-600 text-white"><i class="fas fa-print mr-1"></i>Print ${this.lbl(this.cls)}</button><button data-tt="pclsall" class="${this.B}bg-white border"><i class="fas fa-print mr-1"></i>Print all classes</button></div>
+   <details class="bg-white border rounded-xl p-3"><summary class="text-sm font-semibold cursor-pointer">Period timings</summary><div class="grid md:grid-cols-2 gap-4 mt-3">${[['jr', 'Classes up to 8'], ['sr', 'Classes 9 to 12']].map(([k, l]) => `<div><div class="text-sm font-semibold mb-1">${l}</div>${(t.bells[k] || []).map((b, i) => `<div class="flex items-center gap-2 text-sm mb-1"><span class="w-6">${i + 1}</span><input data-ttb="${k}|${i}|0" value="${this.e(b[0])}" class="border rounded px-2 py-1" style="width:80px"> to <input data-ttb="${k}|${i}|1" value="${this.e(b[1])}" class="border rounded px-2 py-1" style="width:80px"></div>`).join('')}</div>`).join('')}</div></details>`;
+ },
+ teacherHTML(){
+  const S = this.staff().sort((a, b) => a.name.localeCompare(b.name)); if (!S.some(t => String(t.id) === this.tid)) this.tid = String((S[0] || {}).id || ''); const n = [1, 2, 3, 4, 5, 6].reduce((a, d) => a + this.one(this.all().filter(x => x.t === this.tid && x.days.includes(d))).length, 0);
+  return this.pills(S.map(t => [t.id, t.name]), this.tid, 'tid') + `<p class="text-sm text-gray-600 mb-2">${this.e(this.name(this.tid))}: ${n} periods a week</p><div class="overflow-x-auto border rounded-xl bg-white mb-3">${this.tgrid(this.tid)}</div>
+   <div class="flex flex-wrap gap-2"><button data-tt="ptch" class="${this.B}bg-amber-600 text-white"><i class="fas fa-print mr-1"></i>Print this teacher</button><button data-tt="ptchall" class="${this.B}bg-white border"><i class="fas fa-print mr-1"></i>Print all teachers</button></div>`;
+ },
+ checkHTML(){
+  const K = this.clashes(), G = this.all().filter(x => !x.t), w = x => `${this.lbl(x.c)} ${x.s} (period ${x.p}, ${this.tm(x.c, x.p)})`, box = (h, L) => `<div class="bg-white border rounded-xl mb-4 overflow-hidden"><div class="bg-gray-100 px-3 py-2 text-sm font-bold">${h}</div>${L || '<div class="px-3 py-3 text-sm text-emerald-700">None.</div>'}</div>`;
+  return box(`Teacher needed in two classes at once: ${K.length}`, K.map(k => `<div class="px-3 py-2 border-t text-sm"><b>${this.e(this.name(k.t))}</b>${this.dtext(k.d) ? ', ' + this.dtext(k.d) : ', every day'}<br>${this.e(w(k.a))} and ${this.e(w(k.b))}</div>`).join(''))
+   + box(`Periods with no teacher written: ${G.length}`, G.map(x => `<div class="px-3 py-2 border-t text-sm">${this.e(w(x))}${this.dtext(x.days) ? ', ' + this.dtext(x.days) : ''}</div>`).join(''));
+ },
+ // a teacher sees only: today's extra periods, own timetable
+ mineHTML(){
+  const me = currentUser && currentUser.teacherId; if (!this.classes().length) return this.empty(); if (!me) return '<p class="text-sm text-gray-600">Your login is not linked to a staff record. Ask the office to link it.</p>';
+  const date = WORK.ist().date, as = this.sub(date).as || {}, X = this.dow(date) ? this.needs(date).filter(x => String(as[this.key(x)] || '') === String(me)).sort((a, b) => a.p - b.p) : [];
+  return `<h2 class="text-lg font-bold mb-2">My timetable</h2>${X.length ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-sm text-amber-900"><b>Extra periods for you today</b>${X.map(x => `<div class="mt-1">Period ${x.p} (${this.tm(x.c, x.p)}): ${this.who(x)}, ${this.e(x.s)}, in place of ${this.e(this.name(x.t))}</div>`).join('')}</div>` : ''}<div class="overflow-x-auto border rounded-xl bg-white mb-3">${this.tgrid(me)}</div><button data-tt="pme" class="${this.B}bg-amber-600 text-white"><i class="fas fa-print mr-1"></i>Print</button>`;
+ },
+ openCell(c, p){
+  document.getElementById('ttCell')?.remove(); const m = document.createElement('div'); m.id = 'ttCell'; m.className = 'modal';
+  const S = getActiveTeachers().filter(t => typeof isAcademicStaff !== 'function' || isAcademicStaff(t)).sort((a, b) => a.name.localeCompare(b.name)), subs = [...new Set([...subjectsForClass(c.split(' ')[0]), 'Games', 'Conversation', 'IT', ...this.all().map(x => x.s)])];
+  const row = x => `<div class="ttRow border rounded-lg p-3 mb-2"><div class="grid md:grid-cols-2 gap-2"><input list="ttSubs" class="r-s border rounded px-2 py-2 text-sm" placeholder="Subject" value="${this.e(x.s)}"><select class="r-t border rounded px-2 py-2 text-sm"><option value="">No teacher yet</option>${S.map(t => `<option value="${t.id}" ${String(t.id) === String(x.t || '') ? 'selected' : ''}>${this.e(t.name)}</option>`).join('')}</select></div>
+    <div class="flex flex-wrap items-center gap-3 mt-2">${[1, 2, 3, 4, 5, 6].map(d => `<label class="text-sm flex items-center gap-1"><input type="checkbox" class="r-d" value="${d}" ${String(x.d).includes(d) ? 'checked' : ''} style="width:auto">${this.SD[d]}</label>`).join('')}<button type="button" class="r-x text-sm text-red-700 ml-auto">Remove</button></div></div>`;
+  m.innerHTML = `<div class="modal-content" style="max-width:620px"><h3 class="text-lg font-bold mb-3">${this.lbl(c)}, period ${p} <span class="font-normal text-sm text-gray-500">${this.tm(c, p)}</span></h3><datalist id="ttSubs">${subs.map(s => `<option value="${this.e(s)}">`).join('')}</datalist><div class="rows">${((this.data().cls[c].p || {})[p] || [{ d: '123456', s: '', t: '' }]).map(row).join('')}</div>
+   <button type="button" class="add text-sm text-indigo-700 mb-3">+ Another subject in this period</button><div class="flex justify-end gap-2"><button class="no bg-gray-200 px-4 py-2 rounded-lg text-sm">Cancel</button><button class="ok bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium">Save</button></div></div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click', e => { const t = e.target; if (t.classList.contains('r-x')) t.closest('.ttRow').remove(); if (t.classList.contains('add')) m.querySelector('.rows').insertAdjacentHTML('beforeend', row({ d: '', s: '', t: '' })); if (t.classList.contains('no')) m.remove();
+   if (t.classList.contains('ok')) { const L = [...m.querySelectorAll('.ttRow')].map(r => ({ d: [...r.querySelectorAll('.r-d:checked')].map(i => i.value).join(''), s: r.querySelector('.r-s').value.trim(), t: r.querySelector('.r-t').value })).filter(x => x.s);
+    if (L.some(x => !x.d)) return alert('Tick at least one day for each subject.');
+    this.edit(T => { T.cls[c].p = T.cls[c].p || {}; if (L.length) T.cls[c].p[p] = L; else delete T.cls[c].p[p]; }); m.remove(); this.refresh();
+    const k = this.clashes().filter(z => [z.a, z.b].some(q => q.c === c && q.p === +p)); showToast(k.length ? `Saved. ${this.name(k[0].t)} is also needed in ${this.lbl(k[0].a.c === c ? k[0].b.c : k[0].a.c)} at that time.` : 'Saved'); } });
+ },
+ print(title, items){   // two timetables to an A4 page
+  let h = ''; for (let i = 0; i < items.length; i += 2) h += `<section class="pg">${items.slice(i, i + 2).map(([t, g]) => `<div class="hf">${LH.head({ compact: true })}<h1>${this.e(t)}</h1>${g}</div>`).join('')}</section>`;
+  EXD.out(title, '@page{size:A4 portrait;margin:8mm}.pg{width:191mm;height:279mm;margin:0 auto;display:flex;flex-direction:column;gap:8mm;break-after:page;overflow:hidden}.pg:last-of-type{break-after:auto}.hf .lh{max-width:140mm;margin:0 auto 4px}h1{font-size:15px;text-align:center;margin:3px 0 5px;color:#1e2e64}table{font-size:10px;line-height:1.25}th{background:#e8edf7}', h);
+ },
+ printSub(date){
+  const as = this.sub(date).as || {}, L = this.needs(date).sort((a, b) => a.p - b.p);
+  EXD.out('Arrangement ' + EXD.d(date), '@page{size:A4;margin:12mm}.c{width:186mm;margin:0 auto}h1{font-size:19px;text-align:center;color:#1e2e64;margin:6px 0 4px}p{text-align:center;font-size:14px;margin:0 0 12px}table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{border:1px solid #64748b;padding:8px 6px;text-align:left}th{background:#e8edf7}.sg{text-align:right;margin-top:50px;font-weight:bold}',
+   `<div class="c">${LH.head({})}<h1>Substitute arrangement: ${EXD.d(date)}, ${this.DAYS[this.dow(date)]}</h1><p>Absent: <b>${this.e(this.absent(date).map(i => this.name(i)).join(', '))}</b></p><table><thead><tr><th>Period</th><th>Time</th><th>Class</th><th>Subject</th><th>Absent teacher</th><th>Substitute</th><th style="width:80px">Signature</th></tr></thead><tbody>${L.map(x => `<tr><td>${x.p}</td><td>${this.tm(x.c, x.p)}</td><td>${this.who(x)}</td><td>${this.e(x.s)}</td><td>${this.e(this.name(x.t))}</td><td><b>${this.e(this.name(as[this.key(x)]))}</b></td><td></td></tr>`).join('')}</tbody></table><div class="sg">Principal</div></div>`);
+ },
+ act(b){
+  const k = b.dataset.tt, D = b.dataset, date = this.date || WORK.ist().date;
+  if (k === 'pme') return this.print('My timetable', [[currentUser.name, this.tgrid(currentUser.teacherId, true)]]);
+  if (!this.can()) return;
+  if (k === 'view') { this.view = D.k; return this.refresh(); }
+  if (k === 'cls') { this.cls = D.v; return this.refresh(); } if (k === 'tid') { this.tid = D.v; return this.refresh(); }
+  if (k === 'cell') return this.openCell(D.c, D.p);
+  if (k === 'best') { this.setSub(date, { ...this.sub(date), abs: this.absent(date), as: this.best(date) }); return this.refresh(); }
+  if (k === 'psub') return this.printSub(date);
+  if (k === 'wa') return void window.open('https://wa.me/?text=' + encodeURIComponent(this.text(date)), '_blank');
+  const ci = c => [this.lbl(c) + ' timetable', this.cgrid(c, true)], ti = t => [t.name, this.tgrid(t.id, true)];
+  if (k === 'pcls') return this.print('Timetable', [ci(this.cls)]); if (k === 'pclsall') return this.print('Class timetables', this.classes().map(ci));
+  if (k === 'ptch') return this.print('Timetable', this.staff().filter(t => String(t.id) === this.tid).map(ti)); if (k === 'ptchall') return this.print('Teachers timetables', this.staff().sort((a, b) => a.name.localeCompare(b.name)).map(ti));
+ },
+ start(){
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tt]'); if (b) { e.stopPropagation(); this.act(b); } });
+  document.addEventListener('change', e => { const t = e.target, D = t.dataset || {}, date = this.date || WORK.ist().date;
+   if ('ttd' in D) { this.date = t.value; return this.refresh(); }
+   if (!D.tta && !D.tts && !D.ttb || !this.can()) return;
+   if (D.tta) { const a = new Set(this.absent(date)); t.checked ? a.add(D.tta) : a.delete(D.tta); const v = { ...this.sub(date), abs: [...a] }; this.setSub(date, v); const live = new Set(this.needs(date).map(x => this.key(x))); this.setSub(date, { ...v, as: Object.fromEntries(Object.entries(v.as || {}).filter(([k, id]) => live.has(k) && !a.has(String(id)))) }); return this.refresh(); }
+   if (D.tts) { const as = { ...(this.sub(date).as || {}) }; if (t.value) as[D.tts] = t.value; else delete as[D.tts]; this.setSub(date, { ...this.sub(date), abs: this.absent(date), as }); return this.refresh(); }
+   if (D.ttb) { const [k, i, j] = D.ttb.split('|'); if (this.min(t.value) == null) { alert('Write the time like 9:40.'); return this.refresh(); } this.edit(T => { T.bells[k][i][j] = t.value.trim(); }); } });
+ }
+};
+TT.start();
+
+// ----- Bus routes: which children travel on which bus, from the village on their record -----
+const BUS = {
+ e(v){ return escapeHTML(v == null ? '' : v); },
+ can(){ return EXD.can() || (currentUser && userRoles(currentUser.role).includes('manager')); },
+ data(){ const b = (DB.getObject('schoolInfra') || {}).busRoutes; return b && Array.isArray(b.buses) ? b : { buses: [], riders: {} }; },
+ edit(fn){ const b = JSON.parse(JSON.stringify(this.data())); b.riders = b.riders || {}; fn(b); DB.setObject('schoolInfra', { ...(DB.getObject('schoolInfra') || {}), busRoutes: b }); const p = document.getElementById('busPanel'); if (p) { const o = [...p.querySelectorAll('details')].map(d => d.open); p.outerHTML = this.panel(); document.querySelectorAll('#busPanel details').forEach((d, i) => { d.open = !!o[i]; }); } },
+ driver(b){ const t = getTeachers().find(x => String(x.id) === String(b.driverId)); return t ? t.name : b.driver || 'Driver not set'; },
+ veh(b){ const v = (get('vehicles') || []).find(x => String(x.id) === String(b.vehicleId)); return [b.model, v ? v.vehicleNo : ''].filter(Boolean).join(', '); },
+ km(v){ return _villageName(String(v).replace(/\s*\(?\s*on road\s*\)?/i, '')); },
+ assign(){
+  const D = this.data(), map = {}; D.buses.forEach((b, i) => b.trips.forEach((t, j) => t.forEach(v => { const k = this.km(v), road = /on road/i.test(v); if (!map[k] || (map[k].road && !road)) map[k] = { k: i + '-' + j, road }; })));
+  const out = {}, none = [], no = [];
+  getActiveStudents().forEach(s => { const v = _villageName(s.village || s.address), r = (D.riders || {})[s.id]; if (r === 'no') return no.push(s); const k = r && r !== 'no' && D.buses[r.split('-')[0]] && D.buses[r.split('-')[0]].trips[r.split('-')[1]] ? r : (map[v] || {}).k; if (k) (out[k] = out[k] || []).push(s); else none.push(s); });
+  const so = L => L.sort((a, b) => _villageName(a.village || a.address).localeCompare(_villageName(b.village || b.address)) || EXD.ORDER.indexOf(String(a.class)) - EXD.ORDER.indexOf(String(b.class)) || String(a.name).localeCompare(b.name)); Object.values(out).forEach(so); so(none); so(no); return { out, none, no };
+ },
+ pick(s, cur){ const D = this.data(); return `<select data-busr="${s.id}" class="border rounded px-1 py-1 text-xs" style="width:auto;max-width:170px"><option value="">From village</option>${D.buses.map((b, i) => b.trips.map((t, j) => `<option value="${i}-${j}" ${cur === i + '-' + j ? 'selected' : ''}>${this.e(this.driver(b))}, trip ${j + 1}</option>`).join('')).join('')}<option value="no" ${cur === 'no' ? 'selected' : ''}>Does not use the bus</option></select>`; },
+ panel(){
+  const D = this.data(); if (!D.buses.length) return '<div id="busPanel"></div>';
+  const A = this.assign(), can = this.can(), row = s => `<tr class="border-t"><td class="px-2 py-1">${this.e(s.name)}</td><td class="px-2 py-1">${this.e(EXD.lbl(s.class))}</td><td class="px-2 py-1">${this.e(_villageName(s.village || s.address))}</td><td class="px-2 py-1">${this.e(s.parentPhone)}</td><td class="px-2 py-1">${can ? this.pick(s, (D.riders || {})[s.id] || '') : ''}</td></tr>`, tb = L => `<div class="overflow-x-auto"><table class="w-full text-sm"><tbody>${L.map(row).join('')}</tbody></table></div>`;
+  return `<div id="busPanel" class="mb-6"><div class="flex flex-wrap justify-between items-center gap-2 mb-2"><h3 class="font-semibold">Bus routes and children</h3><button data-bus="pall" class="px-3 py-2 rounded-lg text-sm font-medium bg-amber-600 text-white"><i class="fas fa-print mr-1"></i>Print all bus lists</button></div>
+   <p class="text-xs text-gray-500 mb-3">Children are placed by the village on their record. If a child does not use the bus, or uses another one, choose it beside the name.</p>
+   ${D.buses.map((b, i) => { const n = b.trips.map((t, j) => (A.out[i + '-' + j] || []).length); return `<details class="bg-white border rounded-xl mb-2"><summary class="px-3 py-3 cursor-pointer text-sm"><b>${i + 1}. ${this.e(this.driver(b))}</b> <span class="text-gray-500">${this.e(this.veh(b))}</span> <span class="font-semibold">${n.reduce((a, c) => a + c, 0)} children</span></summary><div class="px-3 pb-3">
+     ${can ? `<div class="flex flex-wrap gap-2 mb-2"><label class="text-xs">Vehicle number<select data-busv="${i}" class="block border rounded px-2 py-1 text-sm mt-1"><option value="">Not set</option>${(get('vehicles') || []).map(v => `<option value="${v.id}" ${String(v.id) === String(b.vehicleId) ? 'selected' : ''}>${this.e(v.vehicleNo)}</option>`).join('')}</select></label><label class="text-xs">Driver<select data-busd="${i}" class="block border rounded px-2 py-1 text-sm mt-1"><option value="">Not set</option>${getActiveTeachers().filter(t => typeof isAcademicStaff !== 'function' || !isAcademicStaff(t)).map(t => `<option value="${t.id}" ${String(t.id) === String(b.driverId) ? 'selected' : ''}>${this.e(t.name)}</option>`).join('')}</select></label><button data-bus="p" data-i="${i}" class="self-end px-3 py-1 rounded border text-sm"><i class="fas fa-print mr-1"></i>Print list</button></div>` : ''}
+     ${b.trips.map((t, j) => `<div class="mt-3"><div class="text-sm font-semibold">Trip ${j + 1}: ${n[j]} children</div>${can ? `<input data-bust="${i}|${j}" value="${this.e(t.join(', '))}" class="border rounded px-2 py-1 text-sm w-full my-1">` : `<div class="text-sm text-gray-600">${this.e(t.join(', '))}</div>`}${tb(A.out[i + '-' + j] || [])}</div>`).join('')}</div></details>`; }).join('')}
+   ${A.none.length ? `<details class="bg-amber-50 border border-amber-200 rounded-xl mb-2"><summary class="px-3 py-3 cursor-pointer text-sm text-amber-900"><b>${A.none.length} children on no route</b> (village not on the list, or not entered)</summary>${tb(A.none)}</details>` : ''}
+   ${A.no.length ? `<details class="bg-white border rounded-xl"><summary class="px-3 py-3 cursor-pointer text-sm"><b>${A.no.length} do not use the bus</b></summary>${tb(A.no)}</details>` : ''}</div>`;
+ },
+ print(ix){
+  const D = this.data(), A = this.assign();
+  const h = ix.flatMap(i => D.buses[i].trips.map((t, j) => { const L = A.out[i + '-' + j] || []; return `<section class="pg">${LH.head({ compact: true })}<h1>Bus ${i + 1}, trip ${j + 1}: ${this.e(this.driver(D.buses[i]))}</h1><p>${this.e([this.veh(D.buses[i]), t.join(', ')].filter(Boolean).join('. '))}. ${L.length} children</p><table><thead><tr><th style="width:26px">No.</th><th>Name</th><th style="width:78px">Class</th><th>Father</th><th>Village</th><th style="width:92px">Phone</th>${['M', 'T', 'W', 'T', 'F', 'S'].map(d => `<th style="width:20px">${d}</th>`).join('')}</tr></thead><tbody>${L.map((s, n) => `<tr><td>${n + 1}</td><td><b>${this.e(s.name)}</b></td><td>${this.e(EXD.lbl(s.class))}</td><td>${this.e(s.fatherName)}</td><td>${this.e(_villageName(s.village || s.address))}</td><td>${this.e(s.parentPhone)}</td>${'<td></td>'.repeat(6)}</tr>`).join('')}</tbody></table></section>`; })).join('');
+  EXD.out('Bus lists', '@page{size:A4;margin:10mm}.pg{width:187mm;margin:0 auto;break-after:page}.pg:last-of-type{break-after:auto}h1{font-size:16px;text-align:center;margin:4px 0;color:#1e2e64}p{text-align:center;font-size:12px;margin:0 0 8px}table{width:100%;border-collapse:collapse;font-size:11.5px}th,td{border:1px solid #64748b;padding:4px;text-align:left}th{background:#e8edf7}tr{break-inside:avoid}thead{display:table-header-group}', h);
+ },
+ start(){
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bus]'); if (!b) return; this.print(b.dataset.bus === 'pall' ? this.data().buses.map((_, i) => i) : [+b.dataset.i]); });
+  document.addEventListener('change', e => { const D = e.target.dataset || {}, v = e.target.value; if (!(D.busr || D.busv || D.busd || D.bust) || !this.can()) return;
+   this.edit(b => { if (D.busr) { if (v) b.riders[D.busr] = v; else delete b.riders[D.busr]; } if (D.busv) b.buses[D.busv].vehicleId = v; if (D.busd) b.buses[D.busd].driverId = v; if (D.bust) { const [i, j] = D.bust.split('|'); b.buses[i].trips[j] = v.split(',').map(x => x.trim()).filter(Boolean); } }); });
+ }
+};
+BUS.start();
 </script>
 <!-- ===== "New version available" — tells an open portal that a newer index.html is on the site ===== -->
 <script>
@@ -32668,7 +32916,7 @@ APP_UPDATE.start();
 </script>
 <script>
 // ===== Phone-friendly navigation: bottom bar, "More" menu, the phone's Back button, numbers that fit =====
-const MNAV_TABS = {"admin": [{"id": "dashboard", "label": "Dashboard", "icon": "gauge-high"}, {"id": "users", "label": "Users", "icon": "user-shield"}, {"id": "students", "label": "Students", "icon": "user-graduate"}, {"id": "attendance", "label": "Attendance", "icon": "calendar-check"}, {"id": "teachers", "label": "Staff", "icon": "users"}, {"id": "staffattendance", "label": "Staff Attendance", "icon": "user-clock"}, {"id": "homework", "label": "Homework", "icon": "book-open"}, {"id": "marks", "label": "Marks", "icon": "pen-to-square"}, {"id": "examdesk", "label": "Date Sheet & Admit Cards", "icon": "calendar-day"}, {"id": "ptm", "label": "PTM", "icon": "people-arrows"}, {"id": "resources", "label": "Resources", "icon": "book-open-reader"}, {"id": "datamanagement", "label": "Data", "icon": "database"}, {"id": "compliance", "label": "Compliance", "icon": "shield-halved"}, {"id": "notices", "label": "Notice Board", "icon": "thumbtack"}, {"id": "feestructure", "label": "Fee Structure", "icon": "indian-rupee-sign"}, {"id": "reportcards", "label": "Report Cards", "icon": "file-lines"}, {"id": "enquiries", "label": "Admissions", "icon": "user-plus"}, {"id": "broadcast", "label": "Broadcast", "icon": "bullhorn"}, {"id": "whatsapp", "label": "WhatsApp", "icon": "comments"}, {"id": "gallery", "label": "Gallery", "icon": "images"}, {"id": "activities", "label": "Activities", "icon": "photo-film"}, {"id": "disclosureDocs", "label": "Disclosure PDFs", "icon": "file-pdf"}, {"id": "inventory", "label": "Inventory", "icon": "boxes-stacked"}, {"id": "vehicles", "label": "Vehicles", "icon": "bus"}, {"id": "advances", "label": "Advance Accounts", "icon": "hand-holding-dollar"}, {"id": "maintenance", "label": "Maintenance", "icon": "screwdriver-wrench"}, {"id": "bank", "label": "Bank", "icon": "building-columns"}, {"id": "calendar", "label": "Calendar", "icon": "calendar-days"}, {"id": "documents", "label": "Documents", "icon": "folder-open"}, {"id": "forms", "label": "Forms", "icon": "file-signature"}, {"id": "reports", "label": "Reports", "icon": "chart-bar"}, {"id": "tchaudit", "label": "Teacher Audit", "icon": "clipboard-list"}, {"id": "backup", "label": "Backup", "icon": "cloud-arrow-down"}], "accountant": [{"id": "overview", "label": "Overview", "icon": "gauge-high"}, {"id": "feedashboard", "label": "Fee Dashboard", "icon": "chart-column"}, {"id": "students", "label": "Students", "icon": "user-graduate"}, {"id": "receipts", "label": "Receipts", "icon": "hand-holding-dollar"}, {"id": "payments", "label": "Payments", "icon": "money-bill-transfer"}, {"id": "salary", "label": "Salary", "icon": "money-check-dollar"}, {"id": "vehicles", "label": "Vehicle Expenses", "icon": "bus"}, {"id": "reminders", "label": "Fee Reminders", "icon": "bell"}, {"id": "ledger", "label": "Ledger", "icon": "book"}, {"id": "audit", "label": "Audit Trail", "icon": "clipboard-list"}, {"id": "recyclebin", "label": "Recycle Bin", "icon": "trash-arrow-up"}], "teacher": [{"id": "dashboard", "label": "Dashboard", "icon": "gauge-high"}, {"id": "attendance", "label": "Attendance", "icon": "calendar-check"}, {"id": "homework", "label": "Homework", "icon": "book-open"}, {"id": "marks", "label": "Marks", "icon": "pen-to-square"}, {"id": "curriculum", "label": "Curriculum", "icon": "calendar-days"}, {"id": "resources", "label": "Resources", "icon": "book-open-reader"}, {"id": "ptm", "label": "PTM", "icon": "people-arrows"}, {"id": "class", "label": "My Class", "icon": "users"}, {"id": "fees", "label": "Fee Reminders", "icon": "bell"}, {"id": "audit", "label": "Audit Log", "icon": "clipboard-list"}]};
+const MNAV_TABS = {"admin": [{"id": "dashboard", "label": "Dashboard", "icon": "gauge-high"}, {"id": "users", "label": "Users", "icon": "user-shield"}, {"id": "students", "label": "Students", "icon": "user-graduate"}, {"id": "attendance", "label": "Attendance", "icon": "calendar-check"}, {"id": "teachers", "label": "Staff", "icon": "users"}, {"id": "staffattendance", "label": "Staff Attendance", "icon": "user-clock"}, {"id": "homework", "label": "Homework", "icon": "book-open"}, {"id": "marks", "label": "Marks", "icon": "pen-to-square"}, {"id": "timetable", "label": "Timetable & Substitutes", "icon": "table-cells-large"}, {"id": "examdesk", "label": "Date Sheet & Admit Cards", "icon": "calendar-day"}, {"id": "ptm", "label": "PTM", "icon": "people-arrows"}, {"id": "resources", "label": "Resources", "icon": "book-open-reader"}, {"id": "datamanagement", "label": "Data", "icon": "database"}, {"id": "compliance", "label": "Compliance", "icon": "shield-halved"}, {"id": "notices", "label": "Notice Board", "icon": "thumbtack"}, {"id": "feestructure", "label": "Fee Structure", "icon": "indian-rupee-sign"}, {"id": "reportcards", "label": "Report Cards", "icon": "file-lines"}, {"id": "enquiries", "label": "Admissions", "icon": "user-plus"}, {"id": "broadcast", "label": "Broadcast", "icon": "bullhorn"}, {"id": "whatsapp", "label": "WhatsApp", "icon": "comments"}, {"id": "gallery", "label": "Gallery", "icon": "images"}, {"id": "activities", "label": "Activities", "icon": "photo-film"}, {"id": "disclosureDocs", "label": "Disclosure PDFs", "icon": "file-pdf"}, {"id": "inventory", "label": "Inventory", "icon": "boxes-stacked"}, {"id": "vehicles", "label": "Vehicles", "icon": "bus"}, {"id": "advances", "label": "Advance Accounts", "icon": "hand-holding-dollar"}, {"id": "maintenance", "label": "Maintenance", "icon": "screwdriver-wrench"}, {"id": "bank", "label": "Bank", "icon": "building-columns"}, {"id": "calendar", "label": "Calendar", "icon": "calendar-days"}, {"id": "documents", "label": "Documents", "icon": "folder-open"}, {"id": "forms", "label": "Forms", "icon": "file-signature"}, {"id": "reports", "label": "Reports", "icon": "chart-bar"}, {"id": "tchaudit", "label": "Teacher Audit", "icon": "clipboard-list"}, {"id": "backup", "label": "Backup", "icon": "cloud-arrow-down"}], "accountant": [{"id": "overview", "label": "Overview", "icon": "gauge-high"}, {"id": "feedashboard", "label": "Fee Dashboard", "icon": "chart-column"}, {"id": "students", "label": "Students", "icon": "user-graduate"}, {"id": "receipts", "label": "Receipts", "icon": "hand-holding-dollar"}, {"id": "payments", "label": "Payments", "icon": "money-bill-transfer"}, {"id": "salary", "label": "Salary", "icon": "money-check-dollar"}, {"id": "vehicles", "label": "Vehicle Expenses", "icon": "bus"}, {"id": "reminders", "label": "Fee Reminders", "icon": "bell"}, {"id": "ledger", "label": "Ledger", "icon": "book"}, {"id": "audit", "label": "Audit Trail", "icon": "clipboard-list"}, {"id": "recyclebin", "label": "Recycle Bin", "icon": "trash-arrow-up"}], "teacher": [{"id": "dashboard", "label": "Dashboard", "icon": "gauge-high"}, {"id": "attendance", "label": "Attendance", "icon": "calendar-check"}, {"id": "homework", "label": "Homework", "icon": "book-open"}, {"id": "marks", "label": "Marks", "icon": "pen-to-square"}, {"id": "timetable", "label": "My timetable", "icon": "table-cells-large"}, {"id": "curriculum", "label": "Curriculum", "icon": "calendar-days"}, {"id": "resources", "label": "Resources", "icon": "book-open-reader"}, {"id": "ptm", "label": "PTM", "icon": "people-arrows"}, {"id": "class", "label": "My Class", "icon": "users"}, {"id": "fees", "label": "Fee Reminders", "icon": "bell"}, {"id": "audit", "label": "Audit Log", "icon": "clipboard-list"}]};
 const MNAV = {
  stack: [], restoring: false, lastBack: 0, guarded: false,
  isPhone(){ return window.matchMedia && matchMedia('(max-width: 768px)').matches; },
