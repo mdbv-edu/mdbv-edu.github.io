@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-26.85">
+<meta name="mdbv-build" content="2026-12-28.86">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -6605,6 +6605,20 @@ function renderOwnerDashboard(){
   </div>`;
  }
 
+ // Date sheet, admit cards, certificates
+ if (ownerView === 'examdesk') {
+  return `<div class="p-4 md:p-6 mx-auto portal-wide">
+   <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+    <div>
+     <button id="ownerBackBtn" class="text-gray-600 hover:text-gray-900 text-sm mb-1"><i class="fas fa-arrow-left mr-1"></i>Back to Dashboard</button>
+     <h1 class="text-xl md:text-2xl font-bold"><i class="fas fa-crown text-amber-500 mr-2"></i>Owner · Date Sheet &amp; Admit Cards</h1>
+     <p class="text-gray-600 text-xs">${currentUser.name}</p>
+    </div>
+    <button id="logoutBtn" class="bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-sm font-medium"><i class="fas fa-sign-out-alt mr-1"></i>Logout</button>
+   </div>
+   ${EXD.render()}
+  </div>`;
+ }
  // Forms sub-view
  if (ownerView === 'forms') {
   return `<div class="p-4 md:p-6 mx-auto portal-wide">
@@ -7118,7 +7132,7 @@ function renderOwnerDashboard(){
 var ADMIN_CATEGORIES = [
  {key:'main',       label:'Dashboard',        icon:'gauge-high',     tabs:['dashboard']},
  {key:'people',     label:'People',           icon:'users',          tabs:['users','students','teachers']},
- {key:'academics',  label:'Academics',        icon:'graduation-cap', tabs:['homework','marks','ptm','resources','reportcards','activities','gallery','calendar']},
+ {key:'academics',  label:'Academics',        icon:'graduation-cap', tabs:['homework','marks','examdesk','ptm','resources','reportcards','activities','gallery','calendar']},
  {key:'attendance', label:'Attendance',       icon:'calendar-check', tabs:['attendance','staffattendance']},
  {key:'finance',    label:'Finance & Assets', icon:'sack-dollar',    tabs:['feestructure','bank','vehicles','maintenance','inventory']},
  {key:'comms',      label:'Communication',    icon:'bullhorn',       tabs:['whatsapp','notices','broadcast','enquiries']},
@@ -7127,7 +7141,7 @@ var ADMIN_CATEGORIES = [
 var PRINCIPAL_CATEGORIES = [
  {key:'main',       label:'Dashboard',   icon:'gauge-high',     tabs:['dashboard']},
  {key:'people',     label:'People',      icon:'users',          tabs:['students','teachers','appraisal','facultygap']},
- {key:'academics',  label:'Academics',   icon:'graduation-cap', tabs:['homework','marks','reportcards','resources','ptm','activities','gallery','calendar']},
+ {key:'academics',  label:'Academics',   icon:'graduation-cap', tabs:['homework','marks','examdesk','reportcards','resources','ptm','activities','gallery','calendar']},
  {key:'attendance', label:'Attendance',  icon:'calendar-check', tabs:['studentattendance','staffattendance','attendance']},
  {key:'finance',    label:'Fees',        icon:'chart-column',   tabs:['feedashboard','feereminders']},
  {key:'comms',      label:'Communication',icon:'bullhorn',      tabs:['whatsapp','notices','broadcast','enquiries']},
@@ -7167,6 +7181,7 @@ function renderAdminPanel(){
   {id:'compliance',label:'Compliance',icon:'shield-halved'},
   {id:'notices',label:'Notice Board',icon:'thumbtack'},
   {id:'feestructure',label:'Fee Structure',icon:'indian-rupee-sign'},
+  {id:'examdesk',label:'Date Sheet & Admit Cards',icon:'calendar-day'},
   {id:'reportcards',label:'Report Cards',icon:'file-lines'},
   {id:'enquiries',label:'Admissions & prospects',icon:'user-plus'},
   {id:'broadcast',label:'Broadcast',icon:'bullhorn'},
@@ -7222,6 +7237,7 @@ function renderAdminTabContent(){
   case 'compliance':return renderComplianceTab();
   case 'notices':return renderNoticesTab();
   case 'feestructure':return renderFeeStructureTab();
+  case 'examdesk':return EXD.render();
   case 'reportcards':return renderReportCardsTab();
   case 'enquiries':return renderEnquiriesTab();
   case 'whatsapp':return renderWhatsAppCentre();
@@ -7516,7 +7532,7 @@ function renderStudentsTab(){
           <div class="st-more">
            <button class="idCardBtn" data-id="${s.id}" title="Print ID card"><i class="fas fa-id-card"></i></button>
            <button class="kycPrintBtn" data-id="${s.id}" title="Print full details"><i class="fas fa-print"></i></button>
-           ${canSeeSRNumber()?`<button class="tcPrintBtn" data-id="${s.id}" title="Transfer Certificate (edit &amp; print)"><i class="fas fa-file-contract"></i></button>`:''}
+           ${canSeeSRNumber()?`<button class="tcPrintBtn" data-id="${s.id}" title="Transfer Certificate (edit &amp; print)"><i class="fas fa-file-contract"></i></button><button data-exd="cert" data-k="bona" data-id="${s.id}" title="Bonafide certificate"><i class="fas fa-award"></i></button>`:''}
            ${s.archived
              ? `<button class="restoreStudentBtn" data-id="${s.id}" title="Restore (re-admit)"><i class="fas fa-rotate-left"></i></button>`
              : `<button class="archiveStudentBtn" data-id="${s.id}" title="Issue TC / Archive"><i class="fas fa-box-archive"></i></button>`}
@@ -11481,6 +11497,7 @@ const PRINCIPAL_TAB_INFO = {
  facultygap:{label:'Faculty Gap Analysis', icon:'table-cells', color:'#4f46e5', action:'Open Gap Analysis', desc:'Class x subject matrix of who teaches what — and exactly where you are short of teachers.'},
  homework:{label:'Homework', icon:'book-open', color:'#d97706', action:'Review Homework', desc:'See what every teacher has posted, with attachments. Filter by class or teacher.'},
  marks:{label:'Enter Marks', icon:'pen-to-square', color:'#9333ea', action:'Enter Marks', desc:'Enter exam marks or grades for any class and subject — useful when a teacher is unavailable.'},
+ examdesk:{label:'Date Sheet & Admit Cards', icon:'calendar-day', color:'#b45309', action:'Open', desc:'Exam timetable for every class, admit cards with photos, and bonafide and character certificates.'},
  reportcards:{label:'Report Cards', icon:'file-lines', color:'#7c3aed', action:'Report Cards', desc:'Generate and print term report cards for any class.'},
  resources:{label:'Syllabus & Resources', icon:'book-open-reader', color:'#4f46e5', action:'Open Catalog', desc:'CBSE/NCERT syllabus links and the school\u2019s own resource library.'},
  ptm:{label:'Parent-Teacher Meetings', icon:'people-arrows', color:'#a21caf', action:'Open PTM', desc:'Schedule PTMs; teachers record which parents attended.'},
@@ -11542,6 +11559,7 @@ function renderPrincipalPanel(){
   {id:'facultygap',label:'Faculty Gap Analysis',icon:'table-cells'},
   {id:'homework',label:'Homework',icon:'book-open'},
   {id:'marks',label:'Enter Marks',icon:'pen-to-square'},
+  {id:'examdesk',label:'Date Sheet & Admit Cards',icon:'calendar-day'},
   {id:'reportcards',label:'Report Cards',icon:'file-lines'},
   {id:'resources',label:'Syllabus & Resources',icon:'book-open-reader'},
   {id:'ptm',label:'PTM',icon:'people-arrows'},
@@ -11642,6 +11660,7 @@ function renderPrincipalTabContent(){
  else if(activePrincipalTab==='ptm')return renderPtmManagement();
  else if(activePrincipalTab==='compliance')return renderComplianceTab();
  else if(activePrincipalTab==='notices')return renderNoticesTab();
+ else if(activePrincipalTab==='examdesk')return EXD.render();
  else if(activePrincipalTab==='reportcards')return renderReportCardsTab();
  else if(activePrincipalTab==='appraisal')return renderTeacherAppraisalTab();
  else if(activePrincipalTab==='attendance')return renderAttendanceInsights();
@@ -19680,7 +19699,7 @@ function _ownerQuickLinks(){
    </div></div>`;
 }
 function _ownerCategoryTiles(){
- const counts = { finance:10, academics:4, people:3, attendance:3, admin:4 };
+ const counts = { finance:10, academics:5, people:3, attendance:3, admin:4 };
  const tile = (key) => { const s=OWNER_SECTIONS[key];
   return `<button class="ownerSecTile text-left bg-white border-2 rounded-2xl p-5 hover:shadow-md transition group" style="border-color:${s.color}33" data-sec="${key}">
     <div class="flex items-center gap-3">
@@ -19724,6 +19743,7 @@ function _ownerSectionCards(section){
   academics: [
    {btn:'ownerOpenHomeworkBtn', title:'Homework', icon:'book-open', color:'#d97706', action:'Review Homework', desc:'See what every teacher has posted — with attachments. Filter by class or teacher.'},
    {btn:'ownerOpenResourcesBtn', title:'Syllabus & Resources', icon:'book-open-reader', color:'#4f46e5', action:'Open Catalog', desc:'CBSE/NCERT syllabus links plus the school\u2019s own resource library.', meta:`${getResources().length} resources`},
+   {btn:'ownerOpenExamDeskBtn', title:'Date Sheet & Admit Cards', icon:'calendar-day', color:'#b45309', action:'Open', desc:'Exam timetable for every class, admit cards with photos, and bonafide and character certificates.'},
    {btn:'ownerOpenReportCardsBtn', title:'Report Cards', icon:'file-lines', color:'#7c3aed', action:'Report Cards', desc:'Generate and print term report cards for any class.', meta:`${getExamMarks().length} marks recorded`},
    {btn:'ownerOpenPtmBtn', title:'Parent-Teacher Meetings', icon:'people-arrows', color:'#a21caf', action:'Open PTM', desc:'Schedule PTMs; teachers record which parents attended.'},
   ],
@@ -26594,6 +26614,7 @@ function attachOwnerEvents(){
   ownerView = 'compliance';
   renderApp();
  });
+ document.getElementById('ownerOpenExamDeskBtn')?.addEventListener('click', () => { ownerView = 'examdesk'; renderApp(); });
  document.getElementById('ownerOpenFormsBtn')?.addEventListener('click', () => { ownerView = 'forms'; renderApp(); });
  document.getElementById('ownerOpenEnquiriesBtn')?.addEventListener('click', () => { ownerView = 'enquiries'; renderApp(); });
  // Notice board navigation
@@ -32199,6 +32220,288 @@ const NOTIF = {
 };
 NOTIF.start();
 </script>
+<!-- ===== Exam desk: date sheet, admit cards; bonafide / character certificates ===== -->
+<script>
+const EXD = {
+ openId: null, creating: false, view: 'sheet', cls: '', off: new Set(), q: '',
+ ORDER: ['Pre Nursery','Nursery','LKG','UKG','1','2','3','4','5','6','7','8','9','10','11','12'],
+ // Classes 11-12: papers of different streams share a day
+ SENIOR: [['English'],['Physics','History'],['Mathematics','Biology','Geography'],['Chemistry','Political Science'],['Physical Education'],['Economics'],['Fine Arts']],
+ STREAM: { PCM: ['English','Physics','Chemistry','Mathematics','Physical Education','Fine Arts'], PCB: ['English','Physics','Chemistry','Biology','Physical Education','Fine Arts'],
+  Humanities: ['English','History','Political Science','Geography','Economics','Physical Education','Fine Arts'] },
+ RULES: 'Bring this admit card to every paper.\nReach school by the reporting time. No extra time is given for coming late.\nBring your own pen, pencil and geometry box. Borrowing is not allowed.\nMobile phones, smart watches and calculators are not allowed in the exam room.\nAny change in the date sheet will be told by the school office.',
+ can(){ return !!currentUser && (isAdminLevel() || isPrincipalLevel()) && userRoles(currentUser.role).some(r => OWNER_LEVEL_ROLES.includes(r) || r === 'admin' || r === 'principal'); },
+ e(v){ return escapeHTML(v == null ? '' : v); },
+ lbl(c){ return /^\d+$/.test(String(c)) ? 'Class ' + c : String(c); },
+ d(s){ if (!s) return ''; const p = String(s).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : String(s); },
+ day(s){ return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(s + 'T00:00:00Z').getUTCDay()]; },
+ next(s){ const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); },
+ session(date){ const y = +date.slice(0, 4), m = +date.slice(5, 7); return _sessionLabel(m < 4 ? y - 1 : y); },
+ store(){ return DB.getObject('schoolInfra') || {}; },
+ all(){ const o = this.store(); return Object.keys(o).filter(k => k.startsWith('exam_') && o[k] && o[k].id).map(k => o[k]).sort((a, b) => String(b.start).localeCompare(String(a.start))); },
+ get(id){ return this.store()['exam_' + id] || null; },
+ put(x){ const o = { ...this.store() }; o['exam_' + x.id] = { ...x, by: currentUser.name, at: new Date().toISOString() }; DB.setObject('schoolInfra', o); },
+ dates(x){ const s = new Set(x.days || []); Object.values(x.rows || {}).forEach(r => Object.keys(r).forEach(k => s.add(k))); return [...s].sort(); },
+ time(x, c){ return (x.times && x.times[c]) || x.time || ''; },
+ papers(x, c){ const r = (x.rows || {})[c] || {}; return Object.keys(r).sort().flatMap(dt => (r[dt] || []).map(sub => ({ dt, sub }))); },
+
+ // spread each class's subjects over the working days
+ fill(x){
+  const rows = {}; let need = 0; const plan = {};
+  x.classes.forEach(c => {
+   const mine = subjectsForClass(c);
+   plan[c] = (c === '11' || c === '12') ? this.SENIOR.map(g => g.filter(s => mine.includes(s))).filter(g => g.length) : mine.map(s => [s]);
+   need = Math.max(need, plan[c].length);
+  });
+  const days = []; let dt = x.start, guard = 0;
+  while (days.length < need && guard++ < 200) {
+   if (!WORK.isOff(dt)) { days.push(dt); for (let g = 0; g < (x.gap || 0); g++) { do { dt = this.next(dt); } while (WORK.isOff(dt) && guard++ < 200); } }
+   dt = this.next(dt);
+  }
+  x.classes.forEach(c => { rows[c] = {}; plan[c].forEach((g, i) => { if (days[i]) rows[c][days[i]] = g; }); });
+  x.rows = rows; x.days = days; return x;
+ },
+ checks(x){
+  const out = [];
+  x.classes.forEach(c => {
+   const got = this.papers(x, c), subs = got.map(p => p.sub), miss = subjectsForClass(c).filter(s => !subs.includes(s));
+   if (miss.length) out.push(`${this.lbl(c)}: no paper for ${miss.join(', ')}`);
+   const dup = [...new Set(subs.filter((s, i) => subs.indexOf(s) !== i))]; if (dup.length) out.push(`${this.lbl(c)}: ${dup.join(', ')} is on two days`);
+   if (c !== '11' && c !== '12') { const r = x.rows[c] || {}; Object.keys(r).filter(k => (r[k] || []).length > 1).forEach(k => out.push(`${this.lbl(c)}: two papers on ${this.d(k)}`)); }
+  });
+  this.dates(x).filter(k => WORK.isOff(k)).forEach(k => out.push(`${this.d(k)} is a ${this.day(k) === 'Sunday' ? 'Sunday' : 'holiday'}`));
+  return out;
+ },
+ // the subjects this child really takes (Classes 11-12: from marks already entered, else from the stream)
+ subjectsOf(s){
+  const c = String(s.class);
+  if (c !== '11' && c !== '12') return null;
+  const std = subjectsForClass(c), m = [...new Set(getExamMarks().filter(r => r.studentId === s.id && std.includes(r.subject)).map(r => r.subject))];
+  if (m.length >= 4) return m;
+  return this.STREAM[s.stream] || null;
+ },
+ unsure(s){ return ['11', '12'].includes(String(s.class)) && !this.subjectsOf(s); },
+ students(c){ return getActiveStudents().filter(s => String(s.class) === String(c)).sort((a, b) => (parseInt(a.rollNo) || 9999) - (parseInt(b.rollNo) || 9999) || String(a.name).localeCompare(String(b.name))); },
+
+ // ---------- screens ----------
+ render(){ return `<div id="exdPanel">${this.inner()}</div>`; },
+ refresh(){ const p = document.getElementById('exdPanel'); if (!p) return; const g = p.querySelector('.exd-scroll'), l = g ? g.scrollLeft : 0; p.innerHTML = this.inner(); const n = p.querySelector('.exd-scroll'); if (n) n.scrollLeft = l; },
+ inner(){
+  if (!this.can()) return '<p class="text-sm text-gray-600">Only the owner, principal and office can open this.</p>';
+  if (this.creating) return this.formHTML();
+  const x = this.openId && this.get(this.openId);
+  return x ? this.examHTML(x) : this.listHTML();
+ },
+ B: 'px-3 py-2 rounded-lg text-sm font-medium ',
+ listHTML(){
+  const L = this.all();
+  return `<div class="flex flex-wrap justify-between items-center gap-2 mb-1"><h2 class="text-lg font-bold"><i class="fas fa-calendar-day mr-2" style="color:#b45309"></i>Date sheets &amp; admit cards</h2>
+    <button data-exd="new" class="${this.B}bg-indigo-600 hover:bg-indigo-700 text-white"><i class="fas fa-plus mr-1"></i>New date sheet</button></div>
+   <p class="text-sm text-gray-600 mb-4">Make the exam timetable once, then print it for the notice board and print an admit card for every child.</p>
+   ${L.length ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${L.map(x => { const ds = this.dates(x);
+     return `<button data-exd="open" data-id="${x.id}" class="text-left bg-white border rounded-xl p-4 hover:shadow-md"><div class="font-bold text-gray-900">${this.e(x.name)} <span class="font-normal text-gray-500 text-sm">${this.e(x.session)}</span></div>
+      <div class="text-sm text-gray-600 mt-1">${ds.length ? this.d(ds[0]) + ' to ' + this.d(ds[ds.length - 1]) : 'No papers yet'}</div><div class="text-xs text-gray-500 mt-1">${x.classes.map(c => this.lbl(c)).join(', ')}</div></button>`; }).join('')}</div>`
+   : '<div class="border rounded-xl p-6 text-center text-sm text-gray-600 bg-white">No date sheet yet. Press “New date sheet”: choose the exam, the classes and the first day, and the portal fills in every subject for you to adjust.</div>'}
+   ${this.certHTML()}`;
+ },
+ formHTML(){
+  const F = (l, h) => `<label class="block text-xs font-medium text-gray-700">${l}<div class="mt-1">${h}</div></label>`, I = 'w-full border rounded-lg px-2 py-2 text-sm';
+  return `<button data-exd="back" class="text-gray-600 hover:text-gray-900 text-sm mb-2"><i class="fas fa-arrow-left mr-1"></i>All date sheets</button>
+   <h2 class="text-lg font-bold mb-3">New date sheet</h2>
+   <div class="bg-white border rounded-xl p-4">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+     ${F('Exam', `<select id="exdName" class="${I}">${examNamesFor(null).filter(n => n !== 'Class Test').map(n => `<option>${this.e(n)}</option>`).join('')}</select>`)}
+     ${F('Exam name, if “Other”', `<input id="exdOther" class="${I}">`)}
+     ${F('First paper on', `<input type="date" id="exdStart" class="${I}">`)}
+     ${F('Exam time', `<input id="exdTime" class="${I}" placeholder="e.g. 9:30 AM to 12:30 PM">`)}
+     ${F('Reporting time', `<input id="exdReport" class="${I}" placeholder="e.g. 9:00 AM">`)}
+     ${F('Free days between papers', `<select id="exdGap" class="${I}"><option value="0">None: a paper every working day</option><option value="1">1 working day</option><option value="2">2 working days</option></select>`)}
+    </div>
+    <div class="text-xs font-medium text-gray-700 mt-4 mb-1">Classes</div>
+    <div class="flex flex-wrap gap-2 mb-2">${[['all', 'All'], ['none', 'Clear'], ['junior', 'Up to Class 5'], ['middle', 'Classes 6 to 8'], ['senior', 'Classes 9 to 12'], ['board', 'Classes 10 and 12']].map(([k, l]) => `<button type="button" data-exd="pick" data-k="${k}" class="text-xs border rounded-full px-3 py-1 bg-gray-50 hover:bg-gray-100">${l}</button>`).join('')}</div>
+    <div class="flex flex-wrap gap-x-4 gap-y-2">${this.ORDER.map(c => `<label class="text-sm flex items-center gap-1"><input type="checkbox" class="exdCls" value="${c}" style="width:auto">${this.lbl(c)}</label>`).join('')}</div>
+    <p class="text-xs text-gray-500 mt-3">Sundays and the holidays set in Notification settings are skipped. You can change any paper afterwards.</p>
+    <button data-exd="create" class="${this.B}bg-indigo-600 hover:bg-indigo-700 text-white mt-3">Make the date sheet</button>
+   </div>`;
+ },
+ examHTML(x){
+  const tab = (k, l) => `<button data-exd="view" data-k="${k}" class="px-4 py-2 text-sm font-semibold border-b-2 ${this.view === k ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-gray-500'}">${l}</button>`;
+  return `<button data-exd="back" class="text-gray-600 hover:text-gray-900 text-sm mb-2"><i class="fas fa-arrow-left mr-1"></i>All date sheets</button>
+   <h2 class="text-lg font-bold">${this.e(x.name)} <span class="font-normal text-gray-500">${this.e(x.session)}</span></h2>
+   <div class="flex border-b mb-4">${tab('sheet', 'Date sheet')}${tab('cards', 'Admit cards')}</div>${this.view === 'cards' ? this.cardsHTML(x) : this.sheetHTML(x)}`;
+ },
+ sheetHTML(x){
+  const ds = this.dates(x), w = this.checks(x), I = 'border rounded-lg px-2 py-1.5 text-sm w-full';
+  return `<div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+     <label class="text-xs font-medium text-gray-700">Exam time (all classes)<input data-exf="time" class="${I} mt-1" value="${this.e(x.time)}"></label>
+     <label class="text-xs font-medium text-gray-700">Reporting time<input data-exf="report" class="${I} mt-1" value="${this.e(x.report)}"></label>
+     <div class="text-xs font-medium text-gray-700">Add an exam day<div class="flex gap-2 mt-1"><input type="date" id="exdDay" class="${I}"><button data-exd="addday" class="${this.B}bg-gray-100 border whitespace-nowrap">Add</button></div></div></div>
+   ${w.length ? `<div class="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-3 text-sm text-amber-900"><b>Please check</b><ul class="list-disc ml-5 mt-1">${w.slice(0, 12).map(t => `<li>${this.e(t)}</li>`).join('')}${w.length > 12 ? `<li>and ${w.length - 12} more</li>` : ''}</ul></div>` : ''}
+   <div class="exd-scroll overflow-x-auto border rounded-xl bg-white mb-3"><table class="text-sm" style="border-collapse:collapse;min-width:100%"><thead><tr class="bg-gray-100"><th class="px-3 py-2 text-left" style="position:sticky;left:0;background:#f3f4f6;z-index:1;min-width:112px">Date</th>
+     ${x.classes.map(c => `<th class="px-2 py-2 text-left" style="min-width:150px">${this.lbl(c)}<input data-ext="${c}" value="${this.e((x.times || {})[c])}" placeholder="Different time?" class="border rounded px-1 py-0.5 text-xs font-normal w-full mt-1"></th>`).join('')}</tr></thead>
+    <tbody>${ds.map(dt => `<tr class="border-t"><td class="px-3 py-2 align-top" style="position:sticky;left:0;background:#fff;z-index:1"><b>${this.d(dt)}</b><div class="text-xs text-gray-500">${this.day(dt)}</div>
+      <button data-exd="moveday" data-dt="${dt}" class="text-xs text-indigo-700 mr-2">Change</button><button data-exd="delday" data-dt="${dt}" class="text-xs text-red-700">Remove</button></td>
+      ${x.classes.map(c => { const cur = ((x.rows[c] || {})[dt]) || [];
+       return `<td class="px-2 py-2 align-top">${cur.map(s => `<span class="inline-flex items-center gap-1 bg-indigo-50 text-indigo-900 rounded px-2 py-1 mr-1 mb-1">${this.e(s)}<button data-exd="delsub" data-c="${c}" data-dt="${dt}" data-s="${this.e(s)}" aria-label="Remove ${this.e(s)}" class="text-indigo-400 hover:text-red-600 font-bold">×</button></span>`).join('')}
+        <select data-exs="${c}" data-dt="${dt}" class="border rounded text-xs px-1 py-1 text-gray-500" style="width:auto;max-width:130px"><option value="">+ Subject</option>${subjectsForClass(c).filter(s => !cur.includes(s)).map(s => `<option>${this.e(s)}</option>`).join('')}</select></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+   <div class="flex flex-wrap gap-2"><button data-exd="print" class="${this.B}bg-amber-600 hover:bg-amber-700 text-white"><i class="fas fa-print mr-1"></i>Print date sheet</button>
+    <button data-exd="view" data-k="cards" class="${this.B}bg-indigo-600 hover:bg-indigo-700 text-white"><i class="fas fa-id-badge mr-1"></i>Admit cards</button>
+    <button data-exd="del" class="${this.B}bg-white border border-red-200 text-red-700 ml-auto">Delete</button></div>`;
+ },
+ cardsHTML(x){
+  if (!x.classes.includes(this.cls)) this.cls = x.classes[0];
+  const L = this.students(this.cls), on = L.filter(s => !this.off.has(s.id)), noPh = L.filter(s => !s.photo).length, un = L.filter(s => this.unsure(s));
+  return `<label class="block text-xs font-medium text-gray-700 mb-3">Rules printed on the card (one per line)<textarea data-exf="rules" rows="5" class="border rounded-lg px-2 py-2 text-sm w-full mt-1">${this.e(x.rules)}</textarea></label>
+   <div class="flex flex-wrap gap-2 mb-3">${x.classes.map(c => `<button data-exd="cls" data-c="${c}" class="text-sm rounded-full px-3 py-1 border ${c === this.cls ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700'}">${this.lbl(c)}</button>`).join('')}</div>
+   ${noPh ? `<p class="text-sm text-amber-800 mb-2">${noPh} of ${L.length} have no photo in the portal. Their card has a box to paste one.</p>` : ''}
+   ${un.length ? `<p class="text-sm text-amber-800 mb-2">Stream not set and no marks yet for ${this.e(un.map(s => s.name).join(', '))}. Their card would list every paper, so set the stream on their profile first.</p>` : ''}
+   <div class="border rounded-xl bg-white overflow-hidden mb-3"><div class="flex justify-between items-center bg-gray-100 px-3 py-2 text-sm"><b>${this.lbl(this.cls)}: ${on.length} of ${L.length} selected</b><span><button data-exd="tick" data-k="1" class="text-indigo-700 mr-3">Select all</button><button data-exd="tick" data-k="0" class="text-indigo-700">Clear</button></span></div>
+    ${L.map(s => `<label class="flex items-center gap-3 px-3 py-2 border-t text-sm"><input type="checkbox" data-exst="${s.id}" ${this.off.has(s.id) ? '' : 'checked'} style="width:auto"><span class="w-8 text-gray-500">${this.e(s.rollNo)}</span><span class="flex-1 font-medium">${this.e(s.name)}</span>${Number(s.feeBalance) > 0 ? `<span class="text-xs text-rose-700">Fees due ₹${Math.round(s.feeBalance).toLocaleString('en-IN')}</span>` : ''}</label>`).join('') || '<div class="p-4 text-sm text-gray-500">No students in this class.</div>'}</div>
+   <p class="text-xs text-gray-500 mb-3">Fees due are shown here for the office only. They are never printed on the card.</p>
+   <div class="flex flex-wrap gap-2"><button data-exd="cards" class="${this.B}bg-amber-600 hover:bg-amber-700 text-white"><i class="fas fa-print mr-1"></i>Print ${this.lbl(this.cls)}</button>
+    <button data-exd="cardsall" class="${this.B}bg-white border"><i class="fas fa-print mr-1"></i>Print all classes</button></div>`;
+ },
+
+ // ---------- prints ----------
+ out(title, css, body){
+  const w = window.open('', '_blank'); if (!w) { alert('Please allow pop-ups to print.'); return; }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${this.e(title)}</title><style>*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#111}
+   .noprint{text-align:center;margin:10px}.noprint button{padding:9px 20px;border:0;border-radius:8px;background:#7a1e2e;color:#fff;font-size:14px;cursor:pointer}@media print{.noprint{display:none}}${css}</style></head><body>
+   <div class="noprint"><button onclick="window.print()">Print / Save as PDF</button></div><span data-lhnofoot></span>${body}
+   <script>window.onload=function(){var i=[].slice.call(document.images);Promise.race([Promise.all(i.map(function(m){return m.complete?1:new Promise(function(r){m.onload=m.onerror=r})})),new Promise(function(r){setTimeout(r,6000)})]).then(function(){setTimeout(function(){window.print()},250)})}<\/script></body></html>`);
+  w.document.close();
+ },
+ printSheet(x){
+  const groups = []; const jr = x.classes.filter(c => this.ORDER.indexOf(c) <= 8), sr = x.classes.filter(c => this.ORDER.indexOf(c) > 8);
+  if (x.classes.length <= 8) groups.push(x.classes); else [jr, sr].forEach(g => { if (g.length > 9) { groups.push(g.slice(0, 5), g.slice(5)); } else if (g.length) groups.push(g); });
+  const body = groups.map(g => { const ds = this.dates(x).filter(dt => g.some(c => ((x.rows[c] || {})[dt] || []).length)), own = g.some(c => (x.times || {})[c]);
+   return `<section class="pg">${LH.head({})}<h1>Date sheet: ${this.e(x.name)} ${this.e(x.session)}</h1>
+    <div class="tm">${!own && x.time ? `Time: <b>${this.e(x.time)}</b>` : ''}${x.report ? ` &nbsp;&nbsp; Reporting time: <b>${this.e(x.report)}</b>` : ''}</div>
+    <table><thead><tr><th style="width:108px">Date and day</th>${g.map(c => `<th>${this.lbl(c)}${own && this.time(x, c) ? `<div class="t">${this.e(this.time(x, c))}</div>` : ''}</th>`).join('')}</tr></thead>
+    <tbody>${ds.map(dt => `<tr><td class="dt"><b>${this.d(dt)}</b><br>${this.day(dt)}</td>${g.map(c => { const v = (x.rows[c] || {})[dt] || []; return `<td class="${v.length ? '' : 'nil'}">${v.map(s => this.e(s)).join('<br>')}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
+    <div class="sg"><span>Exam in-charge</span><span>Principal</span></div></section>`; }).join('');
+  this.out(`Date sheet ${x.name} ${x.session}`, `@page{size:A4 landscape;margin:8mm}.pg{width:278mm;margin:0 auto;break-after:page}.pg:last-of-type{break-after:auto}.pg .lh{max-width:190mm;margin:0 auto 6px}h1{font-size:19px;text-align:center;margin:4px 0;color:#1e2e64}.tm{text-align:center;font-size:13px;margin-bottom:7px;min-height:4px}
+   table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #64748b;padding:5px 4px;text-align:center;font-size:12px;line-height:1.3;overflow-wrap:break-word}th{background:#1e2e64;color:#fff;font-size:12.5px}.t{font-weight:normal;font-size:10px}.dt{background:#f1f5f9}.nil{background:#f8fafc}tr{break-inside:avoid}.sg{display:flex;justify-content:space-between;margin-top:42px;font-size:13px;font-weight:bold;padding:0 20px}`, body);
+ },
+ card(x, s){
+  const own = this.subjectsOf(s), P = this.papers(x, String(s.class)).filter(p => !own || own.includes(p.sub)), t = this.time(x, String(s.class));
+  const rows = P.map(p => `<tr><td>${this.d(p.dt)}</td><td>${this.day(p.dt).slice(0, 3)}</td><td class="l">${this.e(p.sub)}</td><td></td></tr>`), half = P.length > 6 ? Math.ceil(P.length / 2) : P.length;
+  const T = r => r.length ? `<table><thead><tr><th style="width:23%">Date</th><th style="width:12%">Day</th><th>Subject</th><th style="width:24%">Invigilator</th></tr></thead><tbody>${r.join('')}</tbody></table>` : '';
+  const f = (k, v) => `<div><span>${k}</span><b>${this.e(v)}</b></div>`;
+  return `<div class="cd">${LH.head({ compact: true })}<div class="tt">ADMIT CARD <span>${this.e(x.name)} ${this.e(x.session)}</span></div>
+   <div class="in"><div class="fs">${f("Student's name", s.name)}${f('Roll No.', s.rollNo)}${f("Father's name", s.fatherName || s.parentName)}${f('Class', this.lbl(s.class).replace('Class ', '') + (s.section ? ' ' + s.section : ''))}${f("Mother's name", s.motherName)}${f('Admission No.', s.admissionNo)}${f('Exam time', t)}${f('Reporting', x.report)}</div>
+    <div class="ph">${s.photo ? `<img src="${this.e(s.photo)}" alt="">` : 'Paste photo here'}</div></div>
+   <div class="tb">${T(rows.slice(0, half))}${T(rows.slice(half))}</div>
+   <ol>${String(x.rules || '').split('\n').map(r => r.trim()).filter(Boolean).map(r => `<li>${this.e(r)}</li>`).join('')}</ol>
+   <div class="sg"><span>Class teacher</span><span>Exam in-charge</span><span>Principal</span></div></div>`;
+ },
+ printCards(x, L){
+  if (!L.length) { alert('No students are selected.'); return; }
+  let h = ''; for (let i = 0; i < L.length; i += 2) h += `<section class="pg">${this.card(x, L[i])}${L[i + 1] ? this.card(x, L[i + 1]) : ''}</section>`;
+  this.out(`Admit cards ${x.name} ${x.session}`, `@page{size:A4 portrait;margin:7mm}.pg{width:196mm;height:281mm;margin:0 auto;display:flex;flex-direction:column;justify-content:space-between;break-after:page;overflow:hidden}.pg:last-of-type{break-after:auto}
+   .cd{height:137mm;border:1.3px solid #1e2e64;border-radius:6px;padding:7px 10px;display:flex;flex-direction:column;overflow:hidden}.cd .lh{margin-bottom:3px;max-width:150mm;width:100%;align-self:center}.tt{text-align:center;font-weight:bold;font-size:14px;color:#fff;background:#1e2e64;border-radius:4px;padding:3px;margin-bottom:5px}.tt span{font-weight:normal;margin-left:8px}
+   .in{display:flex;gap:10px}.fs{flex:1;display:grid;grid-template-columns:1.6fr 1fr;gap:2px 14px;align-content:start}.fs div{display:flex;gap:6px;font-size:11.5px;border-bottom:1px dotted #94a3b8;padding:3px 0;min-height:21px}.fs span{color:#475569;white-space:nowrap}
+   .ph{width:22mm;height:27mm;border:1px solid #475569;display:flex;align-items:center;justify-content:center;font-size:9px;text-align:center;color:#64748b;flex:none;overflow:hidden}.ph img{width:100%;height:100%;object-fit:cover}
+   .tb{display:flex;gap:8px;margin-top:6px;align-items:flex-start}.tb table{flex:1;border-collapse:collapse;table-layout:fixed;width:100%}.tb th,.tb td{border:1px solid #94a3b8;font-size:10.5px;padding:2.5px 3px;text-align:center}.tb th{background:#e8edf7}.tb td.l{text-align:left;font-weight:bold}
+   ol{margin:6px 0 0;padding-left:17px;font-size:9.5px;line-height:1.35}.sg{display:flex;justify-content:space-between;font-size:10.5px;font-weight:bold;margin-top:auto;padding:0 6px}`, h);
+ },
+
+ // ---------- bonafide and character certificates ----------
+ certHTML(){
+  const o = this.store(), R = Object.keys(o).filter(k => k.startsWith('cert_')).map(k => o[k]).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return `<div class="border-t mt-8 pt-5"><h2 class="text-lg font-bold mb-1"><i class="fas fa-award mr-2" style="color:#0f766e"></i>Bonafide &amp; character certificates</h2>
+   <p class="text-sm text-gray-600 mb-3">Type a student's name, including students who have left. The certificate prints on the letterhead with its own number.</p>
+   <input id="exdQ" value="${this.e(this.q)}" placeholder="Student name or admission number" class="border rounded-lg px-3 py-2 text-sm w-full md:w-96"><div id="exdFound" class="mt-2">${this.found()}</div>
+   ${R.length ? `<h3 class="font-semibold text-sm mt-5 mb-2">Certificates issued</h3><div class="border rounded-xl bg-white overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-100"><tr>${['No.', 'Date', 'Certificate', 'Student', 'Purpose', 'Issued by'].map(h => `<th class="px-3 py-2 text-left">${h}</th>`).join('')}</tr></thead><tbody>${R.slice(0, 50).map(r => `<tr class="border-t"><td class="px-3 py-2 whitespace-nowrap">${this.e(r.no)}</td><td class="px-3 py-2 whitespace-nowrap">${this.d(r.date)}</td><td class="px-3 py-2">${r.type === 'char' ? 'Character' : 'Bonafide'}</td><td class="px-3 py-2">${this.e(r.name)}</td><td class="px-3 py-2">${this.e(r.purpose)}</td><td class="px-3 py-2">${this.e(r.by)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+ },
+ found(){
+  const q = this.q.trim().toLowerCase(); if (q.length < 2) return '';
+  const L = getStudents().filter(s => !s.waDemo && (String(s.name).toLowerCase().includes(q) || String(s.admissionNo || '').toLowerCase() === q)).slice(0, 12);
+  return L.length ? `<div class="border rounded-xl bg-white">${L.map(s => `<div class="flex flex-wrap items-center gap-2 px-3 py-2 border-b text-sm"><span class="flex-1" style="min-width:180px"><b>${this.e(s.name)}</b> <span class="text-gray-500">${this.lbl(s.class)}${s.fatherName ? ', father ' + this.e(s.fatherName) : ''}${s.archived ? ' (left)' : ''}</span></span>
+    ${s.archived ? '' : `<button data-exd="cert" data-k="bona" data-id="${s.id}" class="px-3 py-1 rounded-lg border bg-teal-50 text-teal-800">Bonafide</button>`}<button data-exd="cert" data-k="char" data-id="${s.id}" class="px-3 py-1 rounded-lg border bg-teal-50 text-teal-800">Character</button></div>`).join('')}</div>` : '<p class="text-sm text-gray-500">No student found.</p>';
+ },
+ certText(s, type, purpose){
+  const g = String(s.gender || '').toLowerCase(), f = g.startsWith('f'), m = g.startsWith('m'), He = f ? 'She' : m ? 'He' : 'The student', his = f ? 'her' : m ? 'his' : 'the student’s', rel = f ? 'daughter' : m ? 'son' : 'child';
+  const par = [s.motherName ? 'Mrs. ' + String(s.motherName).replace(/^(mrs?|smt)\.?\s+/i, '') : '', s.fatherName ? 'Mr. ' + String(s.fatherName).replace(/^(mr|shri)\.?\s+/i, '') : ''].filter(Boolean).join(' and ');
+  const c = /^\d+$/.test(String(s.class)) ? 'Class ' + s.class : s.class, ses = currentSession(), adm = s.admissionNo ? ` (Admission No. ${s.admissionNo})` : '';
+  const who = `This is to certify that ${s.name}${adm}${par ? `, ${rel} of ${par},` : ''}`;
+  if (type === 'bona') return `${who} is a bonafide student of this school, studying in ${c} in the session ${ses}.\n\n${s.dob ? `According to the school records, ${his} date of birth is ${this.d(s.dob)}.` : ''}${s.address || s.village ? ` ${He} lives at ${s.address || s.village}.` : ''}\n\nThis certificate is issued at the request of the parent${purpose ? ` for ${purpose}` : ''}.`;
+  return `${who} ${s.archived ? `was a student of this school and last studied in ${c}` : `is a student of this school, studying in ${c} in the session ${ses}`}.\n\nDuring ${his} time at this school, ${his} conduct and behaviour have been good. To the best of our knowledge, ${f ? 'she' : m ? 'he' : 'the student'} bears a good moral character.\n\nWe wish ${f ? 'her' : m ? 'him' : 'the student'} success in the future.`;
+ },
+ openCert(id, type){
+  const s = getStudents().find(x => x.id === Number(id)); if (!s || !this.can()) return;
+  document.getElementById('exdCert')?.remove();
+  const m = document.createElement('div'); m.id = 'exdCert'; m.className = 'modal';
+  m.innerHTML = `<div class="modal-content" style="max-width:640px"><h3 class="text-lg font-bold mb-3">${type === 'char' ? 'Character' : 'Bonafide'} certificate: ${this.e(s.name)}</h3>
+   <div class="grid md:grid-cols-2 gap-3 mb-3"><label class="text-xs font-medium">Purpose<input id="exdPur" placeholder="e.g. scholarship, bank account, bus pass" class="w-full border rounded-lg px-2 py-2 text-sm mt-1"></label><label class="text-xs font-medium">Date<input type="date" id="exdDt" value="${WORK.ist().date}" class="w-full border rounded-lg px-2 py-2 text-sm mt-1"></label></div>
+   <label class="text-xs font-medium">Wording (you can change it)<textarea id="exdTx" rows="11" class="w-full border rounded-lg px-3 py-2 text-sm mt-1">${this.e(this.certText(s, type, ''))}</textarea></label>
+   <div class="flex justify-end gap-2 mt-4"><button data-x class="bg-gray-200 px-4 py-2 rounded-lg text-sm">Close</button><button data-go class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-medium"><i class="fas fa-print mr-1"></i>Issue and print</button></div></div>`;
+  document.body.appendChild(m);
+  const $ = q => m.querySelector(q); let touched = false, done = null;
+  $('#exdTx').oninput = () => { touched = true; };
+  $('#exdPur').oninput = () => { if (!touched) $('#exdTx').value = this.certText(s, type, $('#exdPur').value.trim()); };
+  $('[data-x]').onclick = () => { m.remove(); this.refresh(); };
+  $('[data-go]').onclick = () => {
+   const date = $('#exdDt').value || WORK.ist().date, purpose = $('#exdPur').value.trim();
+   const o = { ...this.store() };
+   if (!done) { const pre = `MDBV/${type === 'char' ? 'CC' : 'BC'}/${this.session(date)}/`, n = Object.keys(o).filter(k => k.startsWith('cert_') && o[k] && String(o[k].no).startsWith(pre)).reduce((a, k) => Math.max(a, parseInt(String(o[k].no).slice(pre.length)) || 0), 0) + 1; done = { id: Date.now(), no: pre + String(n).padStart(3, '0') }; }
+   o['cert_' + done.id] = { ...done, type, date, purpose, studentId: s.id, name: s.name, by: currentUser.name, at: new Date().toISOString() };
+   DB.setObject('schoolInfra', o);
+   const paras = $('#exdTx').value.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).map(p => `<p>${this.e(p)}</p>`).join('');
+   this.out(`${type === 'char' ? 'Character' : 'Bonafide'} certificate ${s.name}`, `@page{size:A4;margin:10mm}.c{width:190mm;min-height:272mm;margin:0 auto;display:flex;flex-direction:column}.r{display:flex;justify-content:space-between;font-size:14px;margin:18px 12px}h1{text-align:center;font-size:23px;color:#1e2e64;margin:26px 0 30px;letter-spacing:.5px}.t{display:flex;gap:18px;margin:0 12px}.t div{flex:1}p{font-size:16.5px;line-height:1.95;text-align:justify;margin:0 0 16px}.t img{width:28mm;height:34mm;object-fit:cover;border:1px solid #475569;flex:none}.sg{display:flex;justify-content:space-between;margin:90px 12px 0;font-size:15px;font-weight:bold}.lhf{margin-top:auto!important}`,
+    `<div class="c">${LH.head({})}<div class="r"><span>No. <b>${this.e(done.no)}</b></span><span>Date: <b>${this.d(date)}</b></span></div><h1>${type === 'char' ? 'CHARACTER' : 'BONAFIDE'} CERTIFICATE</h1><div class="t"><div>${paras}</div>${s.photo && type === 'bona' ? `<img src="${this.e(s.photo)}" alt="">` : ''}</div><div class="sg"><span>School seal</span><span>Principal</span></div>${LH.foot()}</div>`);
+  };
+ },
+
+ // ---------- actions ----------
+ edit(fn, quiet){ const x = this.get(this.openId); if (!x) return; const y = JSON.parse(JSON.stringify(x)); fn(y); this.put(y); if (!quiet) this.refresh(); },   // quiet: typing in a box must not redraw the button about to be pressed
+ act(b){
+  const k = b.dataset.exd, D = b.dataset, x = this.openId && this.get(this.openId);
+  if (k === 'cert') return this.openCert(D.id, D.k);
+  if (!this.can()) return;
+  if (k === 'new') { this.creating = true; return this.refresh(); }
+  if (k === 'back') { this.creating = false; this.openId = null; return this.refresh(); }
+  if (k === 'open') { this.openId = D.id; this.view = 'sheet'; this.off.clear(); return this.refresh(); }
+  if (k === 'view') { this.view = D.k; return this.refresh(); }
+  if (k === 'pick') { const S = { all: c => true, none: c => false, junior: c => this.ORDER.indexOf(c) <= 8, middle: c => ['6', '7', '8'].includes(c), senior: c => ['9', '10', '11', '12'].includes(c), board: c => ['10', '12'].includes(c) }[D.k];
+   return document.querySelectorAll('.exdCls').forEach(i => { i.checked = S(i.value); }); }
+  if (k === 'create') {
+   const v = i => document.getElementById(i).value.trim(), cl = [...document.querySelectorAll('.exdCls:checked')].map(i => i.value), name = v('exdName') === 'Other' ? v('exdOther') : v('exdName');
+   if (!name) return alert('Write the exam name.'); if (!v('exdStart')) return alert('Choose the date of the first paper.'); if (!cl.length) return alert('Tick at least one class.');
+   if (this.all().some(e => e.name === name && e.session === this.session(v('exdStart')) && e.classes.some(c => cl.includes(c))) && !confirm(`There is already a ${name} date sheet for some of these classes. Make another?`)) return;
+   const n = this.fill({ id: String(Date.now()), name, session: this.session(v('exdStart')), start: v('exdStart'), gap: Number(v('exdGap')) || 0, time: v('exdTime'), report: v('exdReport'), times: {}, classes: cl, rules: this.RULES });
+   this.put(n); this.creating = false; this.openId = n.id; this.view = 'sheet'; this.refresh(); return showToast('Date sheet made. Check each paper.');
+  }
+  if (!x) return;
+  if (k === 'addday') { const dt = document.getElementById('exdDay').value; if (dt) this.edit(y => { y.days = [...new Set([...(y.days || []), dt])]; }); return; }
+  if (k === 'delday') { if (confirm(`Remove ${this.d(D.dt)} and its papers?`)) this.edit(y => { y.days = (y.days || []).filter(z => z !== D.dt); Object.values(y.rows).forEach(r => { delete r[D.dt]; }); }); return; }
+  if (k === 'moveday') {
+   const t = prompt('Move this day\'s papers to which date? (DD-MM-YYYY)', this.d(D.dt)); if (!t) return;
+   const p = t.trim().match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/), dt = p && `${p[3]}-${p[2].padStart(2, '0')}-${p[1].padStart(2, '0')}`;
+   if (!dt || isNaN(Date.parse(dt + 'T00:00:00Z')) || new Date(dt + 'T00:00:00Z').toISOString().slice(0, 10) !== dt) return alert('Write the date like 15-02-2027.');
+   if (dt === D.dt) return;
+   return this.edit(y => { y.days = [...new Set((y.days || []).filter(z => z !== D.dt).concat(dt))]; Object.values(y.rows).forEach(r => { if (r[D.dt]) { r[dt] = [...new Set([...(r[dt] || []), ...r[D.dt]])]; delete r[D.dt]; } }); });
+  }
+  if (k === 'delsub') return this.edit(y => { const r = y.rows[D.c]; y.days = [...new Set([...(y.days || []), D.dt])]; r[D.dt] = (r[D.dt] || []).filter(z => z !== D.s); if (!r[D.dt].length) delete r[D.dt]; });
+  if (k === 'del') { if (!confirm(`Delete the ${x.name} ${x.session} date sheet?`)) return; const o = { ...this.store() }; delete o['exam_' + x.id]; DB.setObject('schoolInfra', o); this.openId = null; return this.refresh(); }
+  if (k === 'print') return this.printSheet(x);
+  if (k === 'cls') { this.cls = D.c; return this.refresh(); }
+  if (k === 'tick') { this.students(this.cls).forEach(s => D.k === '1' ? this.off.delete(s.id) : this.off.add(s.id)); return this.refresh(); }
+  if (k === 'cards') return this.printCards(x, this.students(this.cls).filter(s => !this.off.has(s.id)));
+  if (k === 'cardsall') return this.printCards(x, x.classes.flatMap(c => this.students(c)).filter(s => !this.off.has(s.id)));
+ },
+ start(){
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-exd]'); if (b) { e.preventDefault(); e.stopPropagation(); this.act(b); } });
+  document.addEventListener('input', e => { if (e.target.id === 'exdQ') { this.q = e.target.value; document.getElementById('exdFound').innerHTML = this.found(); } });
+  document.addEventListener('change', e => { const t = e.target, D = t.dataset || {};
+   if (D.exst) { const id = Number(D.exst); t.checked ? this.off.delete(id) : this.off.add(id); return this.refresh(); }
+   if (D.exs && t.value) return this.edit(y => { const r = y.rows[D.exs] || (y.rows[D.exs] = {}); r[D.dt] = [...(r[D.dt] || []), t.value]; });
+   if (D.exf) return this.edit(y => { y[D.exf] = t.value.trim(); }, true);
+   if (D.ext) return this.edit(y => { y.times = { ...(y.times || {}), [D.ext]: t.value.trim() }; }, true); });
+ }
+};
+EXD.start();
+</script>
 <!-- ===== "New version available" — tells an open portal that a newer index.html is on the site ===== -->
 <script>
 // Every print window opens on A4 paper unless it sets its own A4 layout (portrait or landscape).
@@ -32365,7 +32668,7 @@ APP_UPDATE.start();
 </script>
 <script>
 // ===== Phone-friendly navigation: bottom bar, "More" menu, the phone's Back button, numbers that fit =====
-const MNAV_TABS = {"admin": [{"id": "dashboard", "label": "Dashboard", "icon": "gauge-high"}, {"id": "users", "label": "Users", "icon": "user-shield"}, {"id": "students", "label": "Students", "icon": "user-graduate"}, {"id": "attendance", "label": "Attendance", "icon": "calendar-check"}, {"id": "teachers", "label": "Staff", "icon": "users"}, {"id": "staffattendance", "label": "Staff Attendance", "icon": "user-clock"}, {"id": "homework", "label": "Homework", "icon": "book-open"}, {"id": "marks", "label": "Marks", "icon": "pen-to-square"}, {"id": "ptm", "label": "PTM", "icon": "people-arrows"}, {"id": "resources", "label": "Resources", "icon": "book-open-reader"}, {"id": "datamanagement", "label": "Data", "icon": "database"}, {"id": "compliance", "label": "Compliance", "icon": "shield-halved"}, {"id": "notices", "label": "Notice Board", "icon": "thumbtack"}, {"id": "feestructure", "label": "Fee Structure", "icon": "indian-rupee-sign"}, {"id": "reportcards", "label": "Report Cards", "icon": "file-lines"}, {"id": "enquiries", "label": "Admissions", "icon": "user-plus"}, {"id": "broadcast", "label": "Broadcast", "icon": "bullhorn"}, {"id": "whatsapp", "label": "WhatsApp", "icon": "comments"}, {"id": "gallery", "label": "Gallery", "icon": "images"}, {"id": "activities", "label": "Activities", "icon": "photo-film"}, {"id": "disclosureDocs", "label": "Disclosure PDFs", "icon": "file-pdf"}, {"id": "inventory", "label": "Inventory", "icon": "boxes-stacked"}, {"id": "vehicles", "label": "Vehicles", "icon": "bus"}, {"id": "advances", "label": "Advance Accounts", "icon": "hand-holding-dollar"}, {"id": "maintenance", "label": "Maintenance", "icon": "screwdriver-wrench"}, {"id": "bank", "label": "Bank", "icon": "building-columns"}, {"id": "calendar", "label": "Calendar", "icon": "calendar-days"}, {"id": "documents", "label": "Documents", "icon": "folder-open"}, {"id": "forms", "label": "Forms", "icon": "file-signature"}, {"id": "reports", "label": "Reports", "icon": "chart-bar"}, {"id": "tchaudit", "label": "Teacher Audit", "icon": "clipboard-list"}, {"id": "backup", "label": "Backup", "icon": "cloud-arrow-down"}], "accountant": [{"id": "overview", "label": "Overview", "icon": "gauge-high"}, {"id": "feedashboard", "label": "Fee Dashboard", "icon": "chart-column"}, {"id": "students", "label": "Students", "icon": "user-graduate"}, {"id": "receipts", "label": "Receipts", "icon": "hand-holding-dollar"}, {"id": "payments", "label": "Payments", "icon": "money-bill-transfer"}, {"id": "salary", "label": "Salary", "icon": "money-check-dollar"}, {"id": "vehicles", "label": "Vehicle Expenses", "icon": "bus"}, {"id": "reminders", "label": "Fee Reminders", "icon": "bell"}, {"id": "ledger", "label": "Ledger", "icon": "book"}, {"id": "audit", "label": "Audit Trail", "icon": "clipboard-list"}, {"id": "recyclebin", "label": "Recycle Bin", "icon": "trash-arrow-up"}], "teacher": [{"id": "dashboard", "label": "Dashboard", "icon": "gauge-high"}, {"id": "attendance", "label": "Attendance", "icon": "calendar-check"}, {"id": "homework", "label": "Homework", "icon": "book-open"}, {"id": "marks", "label": "Marks", "icon": "pen-to-square"}, {"id": "curriculum", "label": "Curriculum", "icon": "calendar-days"}, {"id": "resources", "label": "Resources", "icon": "book-open-reader"}, {"id": "ptm", "label": "PTM", "icon": "people-arrows"}, {"id": "class", "label": "My Class", "icon": "users"}, {"id": "fees", "label": "Fee Reminders", "icon": "bell"}, {"id": "audit", "label": "Audit Log", "icon": "clipboard-list"}]};
+const MNAV_TABS = {"admin": [{"id": "dashboard", "label": "Dashboard", "icon": "gauge-high"}, {"id": "users", "label": "Users", "icon": "user-shield"}, {"id": "students", "label": "Students", "icon": "user-graduate"}, {"id": "attendance", "label": "Attendance", "icon": "calendar-check"}, {"id": "teachers", "label": "Staff", "icon": "users"}, {"id": "staffattendance", "label": "Staff Attendance", "icon": "user-clock"}, {"id": "homework", "label": "Homework", "icon": "book-open"}, {"id": "marks", "label": "Marks", "icon": "pen-to-square"}, {"id": "examdesk", "label": "Date Sheet & Admit Cards", "icon": "calendar-day"}, {"id": "ptm", "label": "PTM", "icon": "people-arrows"}, {"id": "resources", "label": "Resources", "icon": "book-open-reader"}, {"id": "datamanagement", "label": "Data", "icon": "database"}, {"id": "compliance", "label": "Compliance", "icon": "shield-halved"}, {"id": "notices", "label": "Notice Board", "icon": "thumbtack"}, {"id": "feestructure", "label": "Fee Structure", "icon": "indian-rupee-sign"}, {"id": "reportcards", "label": "Report Cards", "icon": "file-lines"}, {"id": "enquiries", "label": "Admissions", "icon": "user-plus"}, {"id": "broadcast", "label": "Broadcast", "icon": "bullhorn"}, {"id": "whatsapp", "label": "WhatsApp", "icon": "comments"}, {"id": "gallery", "label": "Gallery", "icon": "images"}, {"id": "activities", "label": "Activities", "icon": "photo-film"}, {"id": "disclosureDocs", "label": "Disclosure PDFs", "icon": "file-pdf"}, {"id": "inventory", "label": "Inventory", "icon": "boxes-stacked"}, {"id": "vehicles", "label": "Vehicles", "icon": "bus"}, {"id": "advances", "label": "Advance Accounts", "icon": "hand-holding-dollar"}, {"id": "maintenance", "label": "Maintenance", "icon": "screwdriver-wrench"}, {"id": "bank", "label": "Bank", "icon": "building-columns"}, {"id": "calendar", "label": "Calendar", "icon": "calendar-days"}, {"id": "documents", "label": "Documents", "icon": "folder-open"}, {"id": "forms", "label": "Forms", "icon": "file-signature"}, {"id": "reports", "label": "Reports", "icon": "chart-bar"}, {"id": "tchaudit", "label": "Teacher Audit", "icon": "clipboard-list"}, {"id": "backup", "label": "Backup", "icon": "cloud-arrow-down"}], "accountant": [{"id": "overview", "label": "Overview", "icon": "gauge-high"}, {"id": "feedashboard", "label": "Fee Dashboard", "icon": "chart-column"}, {"id": "students", "label": "Students", "icon": "user-graduate"}, {"id": "receipts", "label": "Receipts", "icon": "hand-holding-dollar"}, {"id": "payments", "label": "Payments", "icon": "money-bill-transfer"}, {"id": "salary", "label": "Salary", "icon": "money-check-dollar"}, {"id": "vehicles", "label": "Vehicle Expenses", "icon": "bus"}, {"id": "reminders", "label": "Fee Reminders", "icon": "bell"}, {"id": "ledger", "label": "Ledger", "icon": "book"}, {"id": "audit", "label": "Audit Trail", "icon": "clipboard-list"}, {"id": "recyclebin", "label": "Recycle Bin", "icon": "trash-arrow-up"}], "teacher": [{"id": "dashboard", "label": "Dashboard", "icon": "gauge-high"}, {"id": "attendance", "label": "Attendance", "icon": "calendar-check"}, {"id": "homework", "label": "Homework", "icon": "book-open"}, {"id": "marks", "label": "Marks", "icon": "pen-to-square"}, {"id": "curriculum", "label": "Curriculum", "icon": "calendar-days"}, {"id": "resources", "label": "Resources", "icon": "book-open-reader"}, {"id": "ptm", "label": "PTM", "icon": "people-arrows"}, {"id": "class", "label": "My Class", "icon": "users"}, {"id": "fees", "label": "Fee Reminders", "icon": "bell"}, {"id": "audit", "label": "Audit Log", "icon": "clipboard-list"}]};
 const MNAV = {
  stack: [], restoring: false, lastBack: 0, guarded: false,
  isPhone(){ return window.matchMedia && matchMedia('(max-width: 768px)').matches; },
