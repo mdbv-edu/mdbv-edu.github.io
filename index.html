@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-30.99">
+<meta name="mdbv-build" content="2026-12-30.100">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5115,7 +5115,7 @@ function _renderTchQualDocs(){
 // {level, course, subjects, board, institute, year, rollNo, marks, maxMarks, percentage, division, result}
 const QUAL_LEVELS = ['10th','12th','Graduation','Post Graduation','B.Ed','D.El.Ed/BTC','TET','Diploma / Certificate','PhD','Other'];
 const _QUAL_RANK = {'10th':1,'12th':2,'Graduation':3,'Post Graduation':4,'PhD':5};
-const STAFF_DOC_TYPES = ['Aadhaar card','PAN card','Bank passbook','10th marksheet','12th marksheet','Graduation marksheet','Graduation degree','Post Graduation marksheet','Post Graduation degree','B.Ed marksheet','D.El.Ed / BTC marksheet','TET certificate','Experience certificate','Domicile certificate','Voter ID','Resume','Other'];
+const STAFF_DOC_TYPES = ['Aadhaar card','PAN card','Bank passbook','10th marksheet','12th marksheet','Graduation marksheet','Graduation degree','Post Graduation marksheet','Post Graduation degree','B.Ed marksheet','D.El.Ed / BTC marksheet','TET certificate','Experience certificate','Driving licence','Domicile certificate','Voter ID','Resume','Other'];
 function teacherQuals(t){ return Array.isArray(t && t.qualifications) ? t.qualifications.filter(q => q && (q.level || q.course)) : []; }
 function _qualPct(q){
  if (q.percentage !== undefined && q.percentage !== null && q.percentage !== '') return Number(q.percentage);
@@ -8945,7 +8945,7 @@ function renderTeachersTab(){
  const byType = {}; STAFF_TYPES.forEach(k => byType[k] = sortStaffByName(ts.filter(t => staffTypeOf(t) === k)));
  const teaching = byType['Teaching'], nonTeaching = byType['Non-Teaching'];
  const inStaffArchive = (typeof _staffArchiveView !== 'undefined') && _staffArchiveView;
- const staffRow = t => `<tr><td>${t.photo?`<img src="${t.photo}" class="w-9 h-9 rounded-full object-cover" alt="">`:`<div class="w-9 h-9 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center text-xs font-bold">${initials(t.name)}</div>`}</td><td class="font-medium"><button class="viewStaffBtn text-left hover:underline" data-id="${t.id}">${escapeHTML(t.name||'')}</button>${t.aadhaarName && t.aadhaarName.toLowerCase()!==String(t.name||'').toLowerCase()?`<div class="text-[11px] text-gray-500 font-normal">${escapeHTML(t.aadhaarName)}</div>`:''}</td><td>${t.subject||'-'}</td>${isAcademicStaff(t)?`<td class="text-xs">${teacherTeaching(t).length?teacherTeaching(t).map(r=>`<div><b>${escapeHTML(r.subject)}</b>: ${escapeHTML(r.classes.join(', ')||'—')}</div>`).join(''):'<span class="text-amber-600">none</span>'}</td>`:''}<td style="min-width:150px">${teacherQualBadges(t)}</td><td>${t.employeeId || t.udiseTeacherId || '-'}</td><td>${t.trainingDate?fmtDate(t.trainingDate):'-'}</td>${canSeeSalary()?`<td>Rs.${(t.salary||0).toLocaleString('en-IN')}</td>`:''}<td>${t.phone||'-'}</td><td class="whitespace-nowrap"><button class="viewStaffBtn bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-1 rounded text-xs" data-id="${t.id}" title="View full profile, qualifications & documents"><i class="fas fa-eye"></i></button> <button class="editTeacherBtn bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded text-xs" data-id="${t.id}" title="Edit"><i class="fas fa-edit"></i></button> <button class="staffKycBtn bg-slate-600 hover:bg-slate-700 text-white px-2 py-1 rounded text-xs ml-1" data-id="${t.id}" title="Print staff record / KYC"><i class="fas fa-print"></i></button><button class="noDuesBtn bg-teal-600 hover:bg-teal-700 text-white px-2 py-1 rounded text-xs ml-1" data-id="${t.id}" title="No dues form (for staff who are leaving)"><i class="fas fa-file-signature"></i></button><button class="archiveTeacherBtn bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs ml-1" data-id="${t.id}" title="Archive (keeps full record & salary history)"><i class="fas fa-box-archive"></i></button>${currentUser&&currentUser.role==='owner'?` <button class="delTeacherBtn bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded text-xs ml-1" data-id="${t.id}" title="Delete permanently (Owner only)"><i class="fas fa-trash"></i></button>`:''}</td></tr>`;
+ const staffRow = t => `<tr><td>${t.photo?`<img src="${t.photo}" class="w-9 h-9 rounded-full object-cover" alt="">`:`<div class="w-9 h-9 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center text-xs font-bold">${initials(t.name)}</div>`}</td><td class="font-medium"><button class="viewStaffBtn text-left hover:underline" data-id="${t.id}">${escapeHTML(t.name||'')}</button>${t.aadhaarName && t.aadhaarName.toLowerCase()!==String(t.name||'').toLowerCase()?`<div class="text-[11px] text-gray-500 font-normal">${escapeHTML(t.aadhaarName)}</div>`:''}${_dlTag(t) ? `<div>${_dlTag(t)}</div>` : ''}</td><td>${t.subject||'-'}</td>${isAcademicStaff(t)?`<td class="text-xs">${teacherTeaching(t).length?teacherTeaching(t).map(r=>`<div><b>${escapeHTML(r.subject)}</b>: ${escapeHTML(r.classes.join(', ')||'—')}</div>`).join(''):'<span class="text-amber-600">none</span>'}</td>`:''}<td style="min-width:150px">${teacherQualBadges(t)}</td><td>${t.employeeId || t.udiseTeacherId || '-'}</td><td>${t.trainingDate?fmtDate(t.trainingDate):'-'}</td>${canSeeSalary()?`<td>Rs.${(t.salary||0).toLocaleString('en-IN')}</td>`:''}<td>${t.phone||'-'}</td><td class="whitespace-nowrap"><button class="viewStaffBtn bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-1 rounded text-xs" data-id="${t.id}" title="View full profile, qualifications & documents"><i class="fas fa-eye"></i></button> <button class="editTeacherBtn bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded text-xs" data-id="${t.id}" title="Edit"><i class="fas fa-edit"></i></button> <button class="staffKycBtn bg-slate-600 hover:bg-slate-700 text-white px-2 py-1 rounded text-xs ml-1" data-id="${t.id}" title="Print staff record / KYC"><i class="fas fa-print"></i></button><button class="noDuesBtn bg-teal-600 hover:bg-teal-700 text-white px-2 py-1 rounded text-xs ml-1" data-id="${t.id}" title="No dues form (for staff who are leaving)"><i class="fas fa-file-signature"></i></button><button class="archiveTeacherBtn bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs ml-1" data-id="${t.id}" title="Archive (keeps full record & salary history)"><i class="fas fa-box-archive"></i></button>${currentUser&&currentUser.role==='owner'?` <button class="delTeacherBtn bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded text-xs ml-1" data-id="${t.id}" title="Delete permanently (Owner only)"><i class="fas fa-trash"></i></button>`:''}</td></tr>`;
  // Archived staff row: shows when they left, why, and their salary history at a glance.
  const archivedRow = t => { const h = staffHistory(t.id); return `<tr class="bg-gray-50">
    <td class="font-medium">${escapeHTML(t.name||'')}</td>
@@ -9075,6 +9075,11 @@ function renderTeachersTab(){
     <div><label class="text-xs">Aadhaar No.</label><input id="tchAadhaar" inputmode="numeric" placeholder="12 digits"></div>
     <div><label class="text-xs">PAN</label><input id="tchPan" style="text-transform:uppercase" placeholder="e.g. ABCDE1234F"></div>
     <div class="col-span-2"><label class="text-xs">Address as on Aadhaar</label><input id="tchAadhaarAddress"></div>
+    <div class="col-span-2 border-t pt-2 mt-1 text-xs font-semibold text-gray-700"><i class="fas fa-id-card-clip mr-1 text-amber-600"></i>Driving licence (drivers only)</div>
+    <div><label class="text-xs">Licence No.</label><input id="tchDlNo" style="text-transform:uppercase" placeholder="e.g. UP17 20120012345"></div>
+    <div><label class="text-xs">Issue Date</label><input type="date" id="tchDlIssue"></div>
+    <div><label class="text-xs">Valid till: bus / commercial (TR)</label><input type="date" id="tchDlTR"></div>
+    <div><label class="text-xs">Valid till: private vehicle (NT)</label><input type="date" id="tchDlNT"></div>
     <div${canSeeSalary()?'':' style="display:none"'}><label class="text-xs">Bank Name</label><input id="tchBankName" placeholder="e.g. SBI"></div>
     <div${canSeeSalary()?'':' style="display:none"'}><label class="text-xs">Bank Account No.</label><input id="tchBank" placeholder="Full account number"></div>
     <div${canSeeSalary()?'':' style="display:none"'}><label class="text-xs">IFSC Code</label><input id="tchIfsc" placeholder="e.g. SBIN0002319" style="text-transform:uppercase"></div>
@@ -20505,7 +20510,7 @@ function _staffKYCCard(t){
        ['Gender', t.gender],['Date of Birth', t.dob?fmtDate(t.dob):''],['Blood Group', t.bloodGroup],
        ['Phone', t.phone],['Email', t.email],['Address', t.address]])}
      <div class="sect">Identification</div>
-     ${_kvRows([['Aadhaar No.', t.aadhaar?String(t.aadhaar).replace(/(\d{4})(?=\d)/g,'$1 '):''],['PAN', t.pan],['Address as on Aadhaar', t.aadhaarAddress]])}
+     ${_kvRows([['Aadhaar No.', t.aadhaar?String(t.aadhaar).replace(/(\d{4})(?=\d)/g,'$1 '):''],['PAN', t.pan],['Address as on Aadhaar', t.aadhaarAddress],t.dlNo?['Driving Licence No.', t.dlNo]:null,t.dlTR?['Licence valid for bus (TR)', fmtDate(t.dlTR) + (t.dlTR < new Date().toISOString().slice(0,10) ? ' (EXPIRED)' : '')]:null,t.dlNT?['Licence valid for private (NT)', fmtDate(t.dlNT)]:null])}
      <div class="sect">Employment</div>
      ${_kvRows([['Employee ID', t.employeeId],['UDISE Teacher ID', t.udiseTeacherId],
        ['Qualification', teacherQualSummary(t)],['Joined / Training Date', t.trainingDate?fmtDate(t.trainingDate):(t.joinDate?fmtDate(t.joinDate):'')],
@@ -20633,6 +20638,14 @@ function openNoDues(teacherId){
  document.body.appendChild(m); net();
 }
 
+// Driver's licence: a school bus needs the commercial (TR) validity, so that date is the one watched.
+function _dlTag(t){
+ if (!t || !t.dlTR) return '';
+ const today = new Date().toISOString().slice(0, 10), days = Math.round((new Date(t.dlTR) - new Date(today)) / 86400000);
+ if (days < 0) return `<span class="pill pill-red text-[10px]"><i class="fas fa-triangle-exclamation mr-1"></i>Bus licence expired ${fmtDate(t.dlTR)}</span>`;
+ if (days <= 60) return `<span class="pill pill-amber text-[10px]"><i class="fas fa-clock mr-1"></i>Bus licence ends ${fmtDate(t.dlTR)}</span>`;
+ return '';
+}
 // ===== Staff profile (eye button) =====
 function _staffDocsSorted(t){
  const order = STAFF_DOC_TYPES;
@@ -20687,6 +20700,7 @@ function openStaffProfile(id){
    <div class="sp-card"><h4 class="sp-h"><i class="fas fa-id-card"></i>Identity${canSeeSalary()?' &amp; bank':''}</h4><div class="sp-fields">
     ${f('Aadhaar no.', aad, {mono:true})}${f('PAN', t.pan, {mono:true})}
     ${f('Address as on Aadhaar', t.aadhaarAddress, {wide:true})}
+    ${t.dlNo || t.dlTR ? f('Driving licence no.', t.dlNo, {mono:true}) + f('Licence issued', t.dlIssue ? fmtDate(t.dlIssue) : '') + f('Valid for bus (TR) till', t.dlTR ? fmtDate(t.dlTR) : '') + f('Valid for private (NT) till', t.dlNT ? fmtDate(t.dlNT) : '') + (_dlTag(t) ? `<div class="sp-field sp-wide">${_dlTag(t)}</div>` : '') : ''}
     ${canSeeSalary()?f('Bank', t.bankName)+f('IFSC', t.ifsc, {mono:true})+f('Account no.', t.bankAccount, {mono:true, wide:true}):''}
    </div></div>
    <div class="sp-card sp-span"><h4 class="sp-h"><i class="fas fa-graduation-cap"></i>Qualifications <span class="sp-count">${teacherQuals(t).length}</span></h4>
@@ -27636,7 +27650,7 @@ function attachTeachersTabEvents(){
  const openTeacherModal = (existingId) => {
   // Clear all fields
   ['tchId','tchName','tchSubject','tchQual','tchEmpId','tchTrain','tchSalary','tchPhone','tchBank','tchBankName','tchIfsc','tchEmail','tchDob','tchAddress','tchPhoto',
-   'tchAadhaarName','tchGender','tchFather','tchMother','tchSpouse','tchAadhaar','tchPan','tchAadhaarAddress']
+   'tchAadhaarName','tchGender','tchFather','tchMother','tchSpouse','tchAadhaar','tchPan','tchAadhaarAddress','tchDlNo','tchDlIssue','tchDlTR','tchDlNT']
    .forEach(f => { const el = document.getElementById(f); if (el) el.value = ''; });
   { const rb = document.getElementById('tchRaiseBox'); if (rb) { rb.innerHTML = ''; rb.style.display = 'none'; } const si = document.getElementById('tchSalary'); if (si) si.oninput = null; }
   _tchQualRows = [];
@@ -27671,7 +27685,8 @@ function attachTeachersTabEvents(){
     document.getElementById('tchPhoto').value = t.photo || '';
     { const setv = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
       setv('tchAadhaarName', t.aadhaarName); setv('tchGender', t.gender); setv('tchFather', t.fatherName); setv('tchMother', t.motherName);
-      setv('tchSpouse', t.spouseName); setv('tchAadhaar', t.aadhaar); setv('tchPan', t.pan); setv('tchAadhaarAddress', t.aadhaarAddress); }
+      setv('tchSpouse', t.spouseName); setv('tchAadhaar', t.aadhaar); setv('tchPan', t.pan); setv('tchAadhaarAddress', t.aadhaarAddress);
+      setv('tchDlNo', t.dlNo); setv('tchDlIssue', t.dlIssue); setv('tchDlTR', t.dlTR); setv('tchDlNT', t.dlNT); }
     _tchQualRows = teacherQuals(t).map(q => ({...q}));
     // Load qualification documents
     _tchQualDocs = Array.isArray(t.qualificationDocs) ? [...t.qualificationDocs] : [];
@@ -27763,6 +27778,10 @@ function attachTeachersTabEvents(){
    aadhaar: (document.getElementById('tchAadhaar')?.value || '').replace(/\D/g, ''),
    pan: (document.getElementById('tchPan')?.value || '').trim().toUpperCase(),
    aadhaarAddress: (document.getElementById('tchAadhaarAddress')?.value || '').trim(),
+   dlNo: (document.getElementById('tchDlNo')?.value || '').trim().toUpperCase(),
+   dlIssue: document.getElementById('tchDlIssue')?.value || '',
+   dlTR: document.getElementById('tchDlTR')?.value || '',
+   dlNT: document.getElementById('tchDlNT')?.value || '',
    qualifications: (_tchQualRows || []).filter(q => q.level && (q.course || q.year || q.board)).map(q => ({...q})),
    // Non-teaching staff don't handle classes.
    assignedClasses: []
