@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-30.98">
+<meta name="mdbv-build" content="2026-12-30.99">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -5846,6 +5846,7 @@ async function applyStudentPatch(patch, progressCb){
    const hits = exps.filter(e => !e._deleted && Object.keys(w).every(k =>
      k === 'importKeyPrefix' ? String(e.importKey || '').startsWith(w[k]) : String(e[k] == null ? '' : e[k]) === String(w[k] == null ? '' : w[k])));
    const sum = hits.reduce((a, e) => a + (Number(e.amount) || 0), 0);
+   if (!hits.length && u.optional) return;
    if (!hits.length) { report.skipped.push(`${u.label}: no matching payments found — nothing changed`); return; }
    if ((u.expectCount != null && hits.length !== u.expectCount) || (u.expectTotal != null && sum !== u.expectTotal)) {
     report.skipped.push(`${u.label}: found ${hits.length} payments totalling ${inr(sum)}, expected ${u.expectCount} totalling ${inr(u.expectTotal)} — left unchanged`); return;
@@ -22631,10 +22632,22 @@ function renderAccSalary(){
   })()}
  </div>`;
 }
+// One payment that covers several vehicles (e.g. one cheque for a fuel bill):
+// vehicleSplit = [{ vehicleId, name, amount, fills: [{ date, bill, qty, amount }] }]
+function _vehParts(e){ return Array.isArray(e.vehicleSplit) && e.vehicleSplit.length ? e.vehicleSplit : (e.vehicleId ? [{ vehicleId: e.vehicleId, amount: e.amount }] : []); }
+function _vehSplitHTML(e, open){
+ if (!e || !Array.isArray(e.vehicleSplit) || !e.vehicleSplit.length) return '';
+ const inr = n => 'Rs.' + (Number(n) || 0).toLocaleString('en-IN'), vs = get('vehicles') || [], c = 'padding:2px 8px 2px 0;vertical-align:top';
+ const tot = e.vehicleSplit.reduce((a, x) => a + (Number(x.amount) || 0), 0), less = tot - (Number(e.amount) || 0);
+ return `<details class="mt-1" ${open ? 'open' : ''}><summary class="cursor-pointer text-blue-700">Vehicle details (${e.vehicleSplit.length})</summary><table class="text-xs mt-1" style="border:0"><tbody>${e.vehicleSplit.map(x => {
+   const v = vs.find(y => String(y.id) === String(x.vehicleId));
+   return `<tr><td style="${c}"><b>${escapeHTML(x.name || (v && v.vehicleNo) || '')}</b></td><td style="${c}">${(x.fills || []).map(q => `<div>${escapeHTML([q.date && fmtDate(q.date), q.bill && 'bill ' + q.bill, q.qty].filter(Boolean).join(' · '))} · ${inr(q.amount)}</div>`).join('')}</td><td style="${c};text-align:right"><b>${inr(x.amount)}</b></td></tr>`; }).join('')}
+  <tr><td style="${c}" colspan="2">Total of bills</td><td style="${c};text-align:right"><b>${inr(tot)}</b></td></tr>${Math.abs(less) >= 1 ? `<tr><td style="${c}" colspan="2">Paid</td><td style="${c};text-align:right"><b>${inr(e.amount)}</b></td></tr>` : ''}</tbody></table></details>`;
+}
 const VEHICLE_EXPENSE_TYPES = ['Fuel', 'Service', 'Repair', 'Insurance', 'Tyres', 'Permit/Tax', 'Other'];
 function renderAccVehicleExpenses(){
  const vehicles = get('vehicles');
- const expenses = get('expenses').filter(e => e.vehicleId && !e._deleted); // vehicle-tagged, not recycled
+ const expenses = get('expenses').filter(e => _vehParts(e).length && !e._deleted); // vehicle-tagged, not recycled
  if (vehicles.length === 0) {
   return `<div class="bg-white rounded-xl border p-6 text-center text-gray-500"><i class="fas fa-bus-slash text-3xl mb-2"></i><p>No vehicles added yet. Add vehicles in the Vehicles section (Owner/Admin) first, then record their expenses here.</p></div>`;
  }
@@ -22642,10 +22655,12 @@ function renderAccVehicleExpenses(){
  const totalsByVehicle = {};
  vehicles.forEach(v => { totalsByVehicle[v.id] = { total:0, byType:{} }; });
  expenses.forEach(e => {
-  if (!totalsByVehicle[e.vehicleId]) return;
-  totalsByVehicle[e.vehicleId].total += Number(e.amount)||0;
   const ty = e.vehicleExpenseType || 'Other';
-  totalsByVehicle[e.vehicleId].byType[ty] = (totalsByVehicle[e.vehicleId].byType[ty]||0) + (Number(e.amount)||0);
+  _vehParts(e).forEach(x => {
+   const T = totalsByVehicle[x.vehicleId]; if (!T) return;
+   T.total += Number(x.amount)||0;
+   T.byType[ty] = (T.byType[ty]||0) + (Number(x.amount)||0);
+  });
  });
  const grandTotal = expenses.reduce((a,e)=>a+(Number(e.amount)||0),0);
 
@@ -22691,7 +22706,7 @@ function renderAccVehicleExpenses(){
      const v = vehicles.find(x=>x.id===e.vehicleId);
      return `<tr class="border-t">
       <td class="p-2 text-xs whitespace-nowrap">${fmtDate(e.date)}</td>
-      <td class="p-2 text-xs">${escapeHTML(v?.vehicleNo||'-')}</td>
+      <td class="p-2 text-xs">${e.vehicleSplit ? _vehSplitHTML(e) : escapeHTML(v?.vehicleNo||'-')}</td>
       <td class="p-2 text-xs"><span class="pill pill-amber">${escapeHTML(e.vehicleExpenseType||'Other')}</span></td>
       <td class="p-2 text-xs">${escapeHTML(e.vendor||e.description||'-')}${e.billData?` <a href="${e.billData}" download="${escapeHTML(e.billName||'bill')}" class="text-blue-600 ml-1"><i class="fas fa-paperclip"></i></a>`:''}</td>
       <td class="p-2 text-xs">${escapeHTML(e.mode||'-')}</td>
@@ -22899,7 +22914,7 @@ function renderAccPayments(){
       <td class="p-2 text-xs whitespace-nowrap">${fmtDate(e.date)}</td>
       <td class="p-2 text-xs"><span class="pill pill-amber">${e.category || '-'}</span></td>
       <td class="p-2 text-xs">${e.vendor || '-'}</td>
-      <td class="p-2 text-xs">${e.description || '-'}${e.billData ? ` <a href="${e.billData}" download="${escapeHTML(e.billName||'bill')}" class="text-blue-600 hover:underline ml-1" title="Download attached bill/voucher"><i class="fas fa-paperclip"></i></a>` : ''}</td>
+      <td class="p-2 text-xs">${e.description || '-'}${e.billData ? ` <a href="${e.billData}" download="${escapeHTML(e.billName||'bill')}" class="text-blue-600 hover:underline ml-1" title="Download attached bill/voucher"><i class="fas fa-paperclip"></i></a>` : ''}${_vehSplitHTML(e)}</td>
       <td class="p-2 text-xs">${e.mode || '-'}</td>
       <td class="p-2 text-right font-semibold text-rose-700">${fmtINR(e.amount)}</td>
       <td class="p-2 whitespace-nowrap"><button class="expRequestBtn bg-amber-100 hover:bg-amber-200 text-amber-700 px-2 py-1 rounded text-xs" data-id="${e.id}" title="Request a fix from owner"><i class="fas fa-flag mr-1"></i>Request Fix</button></td>
@@ -23189,7 +23204,7 @@ function _renderLedgerResults(){
        <td>${r.vendor || '-'}${_ledgerFund(r) === 'owner' ? ' <span class="pill pill-amber text-[10px]" title="Paid from the owner\'s own money">Owner</span>' : ''}</td>
        <td class="text-xs">${_isTransfer(r) ? 'Cash deposited in bank' : escapeHTML(_ledgerHead(r))}</td>
        <td class="text-xs">${r.mode||'-'}${_txnInBank(r, 'expense', mainBank) ? ' <i class="fas fa-building-columns text-blue-600" title="Through the school bank account"></i>' : ''}</td>
-       <td class="text-xs">${r.description||''}${r.chequeNo ? ' Chq:'+r.chequeNo : ''}${r.txnRef ? ' <span class="text-gray-500">UTR:'+escapeHTML(r.txnRef)+'</span>' : ''}${r.notes ? `<div class="text-gray-600 italic mt-0.5" title="Note"><i class="fas fa-note-sticky mr-1 text-amber-500"></i>${escapeHTML(r.notes)}</div>` : ''}</td>
+       <td class="text-xs">${r.description||''}${_vehSplitHTML(r)}${r.chequeNo ? ' Chq:'+r.chequeNo : ''}${r.txnRef ? ' <span class="text-gray-500">UTR:'+escapeHTML(r.txnRef)+'</span>' : ''}${r.notes ? `<div class="text-gray-600 italic mt-0.5" title="Note"><i class="fas fa-note-sticky mr-1 text-amber-500"></i>${escapeHTML(r.notes)}</div>` : ''}</td>
        <td class="text-right font-semibold ${_isTransfer(r) ? 'text-blue-700' : 'text-rose-700'}">${_isTransfer(r) ? '' : '-'}${fmtINR(r.amount)}</td>
        <td class="whitespace-nowrap">${actionBtn}</td>
       </tr>`;
