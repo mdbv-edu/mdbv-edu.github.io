@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-30.97">
+<meta name="mdbv-build" content="2026-12-30.98">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -20532,7 +20532,14 @@ const ND_TXT = {
   h2: 'Declaration by the employee: I confirm that',
   dec: ['I have checked the figures above and have received the net amount in full.', 'No salary or other payment is now due to me from Murti Devi Balika Vidyapeeth or the M.D.D.G. Makhar Educational &amp; Social Welfare Trust for my work up to my last working day.', 'I have returned all school property, keys, registers, records and my ID card.', 'I will not keep, use or share any student, parent or school records or passwords.', 'I have read this form, or it was read out to me, and I sign it of my own free will. It does not take away any right that the law gives me.'],
   stamp: '₹1 revenue stamp<br>(payment above ₹5,000)<br>Sign across it', emp: ['Employee', 'Signature / thumb:', 'Name:', 'Date:'], wit: ['Witness', 'Signature:', 'Name:', 'Mobile:'],
-  sch: 'For the school', ret: 'School property received:', yes: 'Yes', pend: 'Pending:', giv: 'Given:', rel: 'Relieving letter', exp: 'Experience certificate', sig: ['Accountant', 'Principal', 'Manager (with seal)'] }
+  sch: 'For the school', ret: 'School property received:', yes: 'Yes', pend: 'Pending:', giv: 'Given:', rel: 'Relieving letter', exp: 'Experience certificate', sig: ['Accountant', 'Principal', 'Manager (with seal)'] },
+ hi: { title: 'अदेयता प्रमाण पत्र (नो ड्यूज़)', det: [['नाम', 'कर्मचारी संख्या'], ['पिता / पति का नाम', 'मोबाइल'], ['पद', 'नियुक्ति की तारीख'], ['अंतिम कार्य दिवस', 'छोड़ने का कारण'], ['पता', 'दिनांक']],
+  h1: 'अंतिम भुगतान', amt: 'राशि', pay: [['कर्मचारी को देय', 'कटौती'], ['अंतिम कार्य दिवस तक का वेतन', 'अग्रिम या उधार'], ['पहले का बकाया वेतन', 'नोटिस अवधि की कमी'], ['अवकाश, बोनस या अन्य देय', 'अन्य (कारण लिखें)'], ['कुल (क)', 'कुल (ख)']],
+  net: 'प्राप्त शुद्ध राशि (क − ख):', words: 'शब्दों में:', by: 'भुगतान का तरीका:', modes: ['बैंक ट्रांसफर', 'चेक', 'नकद'], date: 'दिनांक:', ref: 'ट्रांजैक्शन या चेक नं.:', bank: 'बैंक:',
+  h2: 'कर्मचारी की घोषणा: मैं पुष्टि करता/करती हूँ कि',
+  dec: ['मैंने ऊपर लिखा हिसाब जाँच लिया है और पूरी शुद्ध राशि मुझे मिल गई है।', 'अंतिम कार्य दिवस तक के मेरे काम का कोई वेतन या अन्य भुगतान मूर्ति देवी बालिका विद्यापीठ या एम.डी.डी.जी. मखर एजुकेशनल एंड सोशल वेलफेयर ट्रस्ट पर अब बकाया नहीं है।', 'मैंने स्कूल का सारा सामान, चाबियाँ, रजिस्टर, रिकॉर्ड और अपना पहचान पत्र लौटा दिया है।', 'मैं छात्राओं, अभिभावकों या स्कूल का कोई रिकॉर्ड या पासवर्ड न रखूँगा/रखूँगी, न किसी को दूँगा/दूँगी।', 'मैंने यह फॉर्म पढ़ लिया है या मुझे पढ़कर सुनाया गया है, और मैं अपनी इच्छा से हस्ताक्षर कर रहा/रही हूँ। इससे कानून द्वारा मिला मेरा कोई अधिकार समाप्त नहीं होता।'],
+  stamp: '₹1 का रसीदी टिकट<br>(₹5,000 से अधिक भुगतान पर)<br>इसके ऊपर हस्ताक्षर करें', emp: ['कर्मचारी', 'हस्ताक्षर / अंगूठा:', 'नाम:', 'दिनांक:'], wit: ['गवाह', 'हस्ताक्षर:', 'नाम:', 'मोबाइल:'],
+  sch: 'स्कूल की ओर से', ret: 'स्कूल का सामान मिला:', yes: 'हाँ', pend: 'बाकी:', giv: 'दिया गया:', rel: 'कार्यमुक्ति पत्र', exp: 'अनुभव प्रमाण पत्र', sig: ['लेखाकार', 'प्रधानाचार्या', 'प्रबंधक (मुहर सहित)'] }
 };
 const ND_A = ['a1', 'a2', 'a3'], ND_B = ['b1', 'b2', 'b3'];
 function _ndTotals(v){
@@ -20541,16 +20548,16 @@ function _ndTotals(v){
  return { A, B, net: A - B, any: ND_A.concat(ND_B).some(k => String(v[k] == null ? '' : v[k]).trim() !== ''), n };
 }
 // v = {} prints a blank form
-function _noDuesHTML(v){
- const L = ND_TXT.en, e = x => escapeHTML(String(x == null ? '' : x)), T = _ndTotals(v), box = on => on ? '☑' : '☐';
+function _noDuesHTML(v, lang){
+ const L = ND_TXT[lang] || ND_TXT.en, e = x => escapeHTML(String(x == null ? '' : x)), T = _ndTotals(v), box = on => on ? '☑' : '☐';
  const rs = k => '₹ ' + (String(v[k] == null ? '' : v[k]).trim() !== '' ? T.n(k).toLocaleString('en-IN') : ''), tot = x => '₹ ' + (T.any ? x.toLocaleString('en-IN') : '');
  const D = [[v.name, v.empNo], [v.father, v.phone], [v.post, v.joined && fmtDate(v.joined)], [v.last && fmtDate(v.last), v.reason], [v.address, '']];
  const line = (x, w) => `<span class="ln" style="${w ? 'flex:0 0 ' + w : 'flex:1'}">${e(x)}</span>`;
  const P = [null, ['a1', 'b1'], ['a2', 'b2'], ['a3', 'b3']];
  const sign = a => `<div class="bx"><b>${a[0]}</b><div>${a[1]}</div><div>${a[2]}</div><div>${a[3]}</div></div>`;
- return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>No Dues${v.name ? ' - ' + e(v.name) : ''}</title><style>
+ return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="UTF-8"><title>No Dues${v.name ? ' - ' + e(v.name) : ''}</title><style>
   @page{size:A4;margin:8mm 12mm}*{box-sizing:border-box}
-  body{margin:0;font-family:Arial,sans-serif;font-size:13.3px;color:#1f2030;line-height:1.35}
+  body{margin:0;font-family:Arial,'Nirmala UI','Noto Sans Devanagari','Kohinoor Devanagari',Mangal,sans-serif;font-size:${lang === 'hi' ? 13 : 13.3}px;color:#1f2030;line-height:1.35}
   .pg{max-width:186mm;margin:0 auto;padding:8px 0}h1{font-size:20px;text-align:center;color:#C41E3A;margin:4px 0 9px}h2{font-size:14.5px;color:#1b2140;margin:9px 0 4px}
   table{width:100%;border-collapse:collapse;table-layout:fixed}td{border:1px solid #8A8FA3;padding:3px 8px;vertical-align:middle;overflow-wrap:anywhere;height:25px}.g{background:#F3F4F8;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .rw{display:flex;align-items:flex-end;gap:7px;margin-top:8px}.rw>*{white-space:nowrap}.ln{border-bottom:1px solid #444;min-height:18px;padding:0 4px;white-space:normal!important}
@@ -20563,23 +20570,31 @@ function _noDuesHTML(v){
   <table><colgroup><col style="width:33%"><col style="width:17%"><col style="width:33%"><col style="width:17%"></colgroup>${L.pay.map((r, i) => i === 0 ? `<tr class="g"><td>${r[0]}</td><td>${L.amt}</td><td>${r[1]}</td><td>${L.amt}</td></tr>`
     : i === 4 ? `<tr class="g"><td>${r[0]}</td><td>${tot(T.A)}</td><td>${r[1]}</td><td>${tot(T.B)}</td></tr>`
     : `<tr><td>${r[0]}</td><td>${rs(P[i][0])}</td><td>${i === 3 && v.bWhy ? e(v.bWhy) : r[1]}</td><td>${rs(P[i][1])}</td></tr>`).join('')}</table>
-  <div class="rw"><b>${L.net} ₹</b>${line(T.any ? T.net.toLocaleString('en-IN') : '', '26mm')}<span>${L.words}</span>${line(T.any && T.net > 0 ? _amountToWordsINR(T.net) : '')}</div>
+  <div class="rw"><b>${L.net} ₹</b>${line(T.any ? T.net.toLocaleString('en-IN') : '', '26mm')}<span>${L.words}</span>${line(T.any && T.net > 0 ? (lang === 'hi' ? _amountToWordsHindi(T.net) : _amountToWordsINR(T.net)) : '')}</div>
   <div class="rw"><b>${L.by}</b>${L.modes.map((x, i) => `<span>${box(v.mode === ['Bank transfer', 'Cheque', 'Cash'][i])} ${x}</span>`).join('')}<span style="margin-left:14px">${L.date}</span>${line(v.payDate ? fmtDate(v.payDate) : '')}</div>
   <div class="rw"><span>${L.ref}</span>${line(v.ref)}<span>${L.bank}</span>${line(v.bank)}</div>
   <h2>${L.h2}</h2><ol>${L.dec.map(x => `<li>${x}</li>`).join('')}</ol>
   <div class="sg"><div class="bx st" style="padding:4px"><span>${L.stamp}</span></div>${sign(L.emp)}${sign(L.wit)}</div>
   <h2>${L.sch}</h2><div class="rw" style="margin-top:0;flex-wrap:wrap"><span>${L.ret}</span><span>☐ ${L.yes}</span><span>☐ ${L.pend}</span>${line('', '28mm')}<span style="margin-left:10px">${L.giv}</span><span>☐ ${L.rel}</span><span>☐ ${L.exp}</span></div>
   <div class="ft">${L.sig.map(x => `<div>${x}</div>`).join('')}</div></div>
-  <div class="btns"><button onclick="window.print()">Print / Save PDF</button><button onclick="window.close()" style="background:#e5e5e5;color:#333">Close</button></div></body></html>`;
+  <div class="btns"><button onclick="window.print()">${lang === 'hi' ? 'प्रिंट' : 'Print / Save PDF'}</button><button onclick="window.close()" style="background:#e5e5e5;color:#333">Close</button></div></body></html>`;
 }
-function _printNoDues(v){
+function _amountToWordsHindi(num){
+ const w = 'शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे'.split(' ');
+ let n = Math.floor(num || 0); const out = [];
+ for (const [d, name] of [[10000000, 'करोड़'], [100000, 'लाख'], [1000, 'हज़ार'], [100, 'सौ']]) { const q = Math.floor(n / d); if (q) { out.push((q > 99 ? String(q) : w[q]) + ' ' + name); n %= d; } }
+ if (n || !out.length) out.push(w[n]);
+ return out.join(' ') + ' रुपये मात्र';
+}
+function _printNoDues(v, lang){
  const w = window.open('', '_blank', 'width=900,height=1000');
  if (!w) { alert('Pop-up blocked. Please allow pop-ups for this site, then try again.'); return; }
- w.document.write(_noDuesHTML(v)); w.document.close();
+ w.document.write(_noDuesHTML(v, lang)); w.document.close();
 }
 function openNoDues(teacherId){
  const t = teacherId ? getTeachers().find(x => String(x.id) === String(teacherId)) : null;
  const money = canSeeSalary(), old = (money && t && t.noDues) || {};
+ let lang = old.lang || (t && !isAcademicStaff(t) ? 'hi' : 'en');
  const v = { name: '', empNo: '', father: '', phone: '', post: '', joined: '', last: '', reason: '', address: '', a1: '', a2: '', a3: '', b1: '', b2: '', b3: '', bWhy: '', mode: '', payDate: '', ref: '', bank: '',
   ...(t ? { name: t.aadhaarName || t.name || '', empNo: t.employeeId || '', father: t.fatherName || t.spouseName || '', phone: t.phone || '', post: isAcademicStaff(t) ? (/princip/i.test(t.staffType || '') ? 'Principal' : 'Teacher' + (t.subject ? ' (' + t.subject + ')' : '')) : (t.subject || t.staffType || ''),
    joined: t.trainingDate || t.joinDate || '', last: t.archivedDate || '', reason: t.archiveReason || '', address: t.address || t.aadhaarAddress || '' } : {}), ...(old.v || {}) };
@@ -20591,6 +20606,7 @@ function openNoDues(teacherId){
  const H = x => `<div class="text-sm font-semibold mt-3 mb-1">${x}</div>`;
  m.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:640px;width:100%;padding:16px">
   <div class="flex justify-between items-start mb-2"><div><h3 class="text-lg font-bold">No dues form${t ? ' — ' + escapeHTML(t.name || '') : ''}</h3><div class="text-xs text-gray-500">Get it signed only after the final payment is made. Anything left empty prints as a blank to fill by hand.</div></div><button data-x class="text-2xl px-2 leading-none">&times;</button></div>
+  <div class="flex gap-2 mb-2">${[['en', 'English'], ['hi', 'हिंदी']].map(([k, n]) => `<label class="flex-1 text-sm border rounded-lg px-3 py-2 cursor-pointer"><input type="radio" name="nd_lang" value="${k}" ${k === lang ? 'checked' : ''} class="mr-1" style="width:auto">${n}</label>`).join('')}</div>
   <div class="grid grid-cols-2 gap-2">${inp('name', 'Name')}${inp('empNo', 'Employee No.')}${inp('father', 'Father / husband')}${inp('phone', 'Mobile')}${inp('post', 'Post')}${inp('joined', 'Date of joining', 'date')}${inp('last', 'Last working day', 'date')}${inp('reason', 'Reason for leaving')}${inp('address', 'Address', 'text', 1)}</div>
   ${money ? `${H('Payable to the employee (Rs.)')}<div class="grid grid-cols-2 gap-2">${inp('a1', 'Salary up to last working day', 'num')}${inp('a2', 'Earlier unpaid salary', 'num')}${inp('a3', 'Leave, bonus or other dues', 'num')}</div>
   ${H('Recovered from the employee (Rs.)')}<div class="grid grid-cols-2 gap-2">${inp('b1', 'Advance or loan', 'num')}${inp('b2', 'Short notice period', 'num')}${inp('b3', 'Other', 'num')}${inp('bWhy', 'Reason for "Other"')}</div>
@@ -20598,7 +20614,7 @@ function openNoDues(teacherId){
   ${H('Payment')}${pays.length ? `<div class="text-xs text-gray-600 mb-2">Latest salary payments in the portal. Tap one to copy its date, mode and number:<div class="flex flex-wrap gap-1.5 mt-1">${pays.map((p, i) => `<button type="button" data-nd-pay="${i}" class="border rounded-full px-3 py-1 bg-white">${escapeHTML(p.forMonth || '')} · Rs.${(Number(p.amount) || 0).toLocaleString('en-IN')} · ${fmtDate(p.date)}</button>`).join('')}</div></div>` : ''}
   <div class="grid grid-cols-2 gap-2"><div><label class="text-xs text-gray-600">Paid by</label><select data-nd="mode" class="w-full border rounded-lg px-2 py-1.5 text-sm">${['', 'Bank transfer', 'Cheque', 'Cash'].map(x => `<option value="${x}" ${v.mode === x ? 'selected' : ''}>${x || '— leave blank —'}</option>`).join('')}</select></div>${inp('payDate', 'Payment date', 'date')}${inp('ref', 'Transaction / cheque no.')}${inp('bank', 'Bank')}</div>` : ''}
   <div class="flex flex-wrap justify-end gap-2 mt-4"><button data-nd-blank class="px-4 py-2 rounded-lg border text-sm">Print blank form</button><button data-nd-print class="px-5 py-2 rounded-lg text-white font-semibold" style="background:#047857"><i class="fas fa-print mr-1"></i>Print${t ? ' this form' : ''}</button></div></div>`;
- const grab = () => { m.querySelectorAll('[data-nd]').forEach(i => { v[i.dataset.nd] = i.value.trim(); }); };
+ const grab = () => { m.querySelectorAll('[data-nd]').forEach(i => { v[i.dataset.nd] = i.value.trim(); }); lang = m.querySelector('input[name="nd_lang"]:checked').value; };
  const net = () => { const b = m.querySelector('#nd_net'); if (!b) return; grab(); const T = _ndTotals(v); b.textContent = T.any ? 'Rs.' + T.net.toLocaleString('en-IN') : '—'; b.style.color = T.net < 0 ? '#be123c' : ''; };
  m.addEventListener('input', net);
  m.querySelectorAll('[data-x]').forEach(b => b.onclick = () => m.remove());
@@ -20606,12 +20622,12 @@ function openNoDues(teacherId){
   const p = pays[+b.dataset.ndPay], set = (k, x) => { const i = m.querySelector(`[data-nd="${k}"]`); if (i) i.value = x || ''; };
   set('mode', /cash/i.test(p.mode || '') ? 'Cash' : /cheque|check/i.test(p.mode || '') ? 'Cheque' : p.mode ? 'Bank transfer' : ''); set('payDate', String(p.date || '').slice(0, 10)); set('ref', p.chequeNo || p.txnRef); set('bank', p.bankName); net();
  });
- m.querySelector('[data-nd-blank]').onclick = () => { grab(); _printNoDues({}); };
+ m.querySelector('[data-nd-blank]').onclick = () => { grab(); _printNoDues({}, lang); };
  m.querySelector('[data-nd-print]').onclick = () => {
   grab();
   if (_ndTotals(v).net < 0 && !confirm('The amount recovered is more than the amount payable. Print anyway?')) return;
-  if (t && money) { const all = getTeachers(), x = all.find(y => String(y.id) === String(t.id)); if (x) { x.noDues = { v: { ...v }, at: new Date().toISOString(), by: currentUser?.name || '' }; saveTeachers(all); } }
-  _printNoDues(v);
+  if (t && money) { const all = getTeachers(), x = all.find(y => String(y.id) === String(t.id)); if (x) { x.noDues = { v: { ...v }, lang, at: new Date().toISOString(), by: currentUser?.name || '' }; saveTeachers(all); } }
+  _printNoDues(v, lang);
  };
  document.body.appendChild(m); net();
 }
