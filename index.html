@@ -5,7 +5,7 @@
 
 <html lang="en">
 <head>
-<meta name="mdbv-build" content="2026-12-30.101">
+<meta name="mdbv-build" content="2027-01-02.102">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -23088,6 +23088,7 @@ function _allLedgerHeads(){
 // Whose money a ledger line is: fee receipts are always the school's; payments follow "Paid from".
 function _ledgerFund(r){ return (r._kind === 'expense' && expenseFunding(r) === OWNER_FUNDED) ? 'owner' : 'school'; }
 function _ledgerFilteredRows(){
+ if (typeof NOTIF !== 'undefined' && NOTIF.ledOnly) return _filterLedger('', '', 'all').filter(r => NOTIF.ledOnly.has(r._kind + ':' + r.id));
  const fromDate = document.getElementById('ledFrom').value;
  const toDate = document.getElementById('ledTo').value;
  const type = document.getElementById('ledType').value;
@@ -23157,7 +23158,9 @@ function _renderLedgerResults(){
   else byDay[r.date].out += r.amount || 0;
  });
 
+ const only = typeof NOTIF !== 'undefined' && NOTIF.ledOnly;
  document.getElementById('ledSummary').innerHTML = `
+  ${only ? `<div class="col-span-2 md:col-span-4 bg-amber-50 border border-amber-300 rounded-lg p-3 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-2"><span>Showing only the ${rows.length === 1 ? 'entry' : rows.length + ' entries'} from the notification.</span><button class="px-3 py-2 rounded-lg bg-white border border-amber-300 font-semibold" onclick="NOTIF.ledOnly=null;_renderLedgerResults()">Show the full ledger</button></div>` : ''}
   <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-lg">
    <div class="text-xs text-emerald-700 font-semibold uppercase">Receipts</div>
    <div class="text-xl font-bold text-emerald-900 mt-1">${fmtINR(totalIn)}</div>
@@ -23177,8 +23180,8 @@ function _renderLedgerResults(){
   </div>
   <div class="bg-purple-50 border border-purple-200 p-3 rounded-lg">
    <div class="text-xs text-purple-700 font-semibold uppercase">Period</div>
-   <div class="text-sm font-semibold text-purple-900 mt-1">${fromDate||'—'}</div>
-   <div class="text-sm font-semibold text-purple-900">to ${toDate||'—'}</div>
+   <div class="text-sm font-semibold text-purple-900 mt-1">${only ? 'From the notification' : fromDate||'—'}</div>
+   ${only ? '' : `<div class="text-sm font-semibold text-purple-900">to ${toDate||'—'}</div>`}
   </div>
   ${via === 'bank' && !mainBank ? `<div class="col-span-2 md:col-span-4 bg-amber-50 border border-amber-200 rounded-lg p-2 text-xs text-amber-900"><i class="fas fa-circle-info mr-1"></i>No school bank account is saved yet. Add it under Bank Accounts first.</div>` : ''}
  `;
@@ -25462,7 +25465,7 @@ function _attachPaymentEvents(){
 }
 
 function _attachLedgerEvents(){
- const refresh = () => _renderLedgerResults();
+ const refresh = () => { if (typeof NOTIF !== 'undefined') NOTIF.ledOnly = null; _renderLedgerResults(); };
  document.getElementById('ledFrom')?.addEventListener('change', refresh);
  document.getElementById('ledTo')?.addEventListener('change', refresh);
  document.getElementById('ledType')?.addEventListener('change', refresh);
@@ -25501,7 +25504,7 @@ function _attachLedgerEvents(){
  });
 
  // Initial render
- refresh();
+ _renderLedgerResults();
 
  // Export
  document.getElementById('ledExportBtn')?.addEventListener('click', () => {
@@ -31596,6 +31599,38 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
  if (b.dataset.cash === 'record') CASH.openRecord(); else if (b.dataset.cash === 'list') CASH.openList(); });
 </script>
 <!-- ===== Notifications: bell, phone pop-ups, settings (works with the "notify" server function) ===== -->
+<style id="notifCss">
+#notifPanel{position:fixed;top:58px;right:8px;width:min(430px,calc(100vw - 16px));height:min(82vh,720px);display:flex;flex-direction:column;background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-shadow:0 14px 40px rgba(17,24,39,.22);z-index:9999;overflow:hidden;color:#1f2937}
+.ntHead{flex-shrink:0;border-bottom:1px solid #e5e7eb;padding:12px 14px 10px}
+.ntTop{display:flex;align-items:center;justify-content:space-between;gap:8px}.ntTop>b{font-size:18px}
+.ntTools{display:flex;gap:2px}.ntTools button{min-width:40px;min-height:40px;padding:0 10px;border-radius:9px;font-size:14px;color:#374151}.ntTools button:hover{background:#f3f4f6}
+.ntChips{display:flex;gap:6px;overflow-x:auto;margin-top:8px;scrollbar-width:none}.ntChips::-webkit-scrollbar{display:none}
+.ntChips button{flex-shrink:0;border:1px solid #d1d5db;border-radius:8px;padding:7px 11px;font-size:13px;color:#374151;background:#fff}.ntChips button.on{background:#7a1e2e;border-color:#7a1e2e;color:#fff;font-weight:600}
+.ntOpt{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin-top:8px;font-size:13px}.ntOk{color:#047857}.ntBtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ntBtns button{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 10px;font-size:13px}
+.ntOn{width:100%;margin-top:8px;background:#7a1e2e;color:#fff;border-radius:9px;padding:11px;font-size:14px;font-weight:600}
+.ntScroll{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.ntDay{position:sticky;top:0;background:#f3f4f6;color:#4b5563;font-size:12.5px;font-weight:600;padding:6px 14px;z-index:1}
+.ntRow{display:flex;gap:12px;width:100%;text-align:left;align-items:flex-start;padding:12px 14px;border-bottom:1px solid #f0f1f3;background:#fff}.ntRow:hover{background:#f9fafb}.ntRow.new{background:#fdf6f2}
+.ntIco{flex-shrink:0;width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px}
+.ntMain{flex:1;min-width:0;display:block}.ntTitle{display:block;font-size:14.5px;line-height:1.35;font-weight:500;color:#111827}.ntRow.new .ntTitle{font-weight:700}
+.ntBody{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;font-size:13px;line-height:1.45;color:#4b5563;margin-top:2px}.ntTime{display:block;font-size:12px;color:#6b7280;margin-top:3px}
+.ntDot{flex-shrink:0;width:9px;height:9px;border-radius:50%;background:#7a1e2e;margin-top:6px}.ntGo{flex-shrink:0;color:#9ca3af;font-size:12px;margin-top:7px}
+.ntNone{padding:36px 20px;text-align:center;color:#6b7280;font-size:14px}.ntErr{padding:12px 14px;color:#92400e;font-size:13px}
+#notifSheet{position:fixed;inset:0;z-index:10050;background:rgba(17,24,39,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.nsBox{background:#fff;color:#1f2937;width:100%;max-width:520px;max-height:min(88vh,760px);border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
+.nsHead{display:flex;align-items:center;gap:8px;padding:10px 8px 10px 16px;border-bottom:1px solid #e5e7eb}.nsHead>div{flex:1;min-width:0}.nsHead b{display:block;font-size:16px;line-height:1.3}.nsHead small{display:block;color:#6b7280;font-size:12.5px;line-height:1.3}.nsF.wide{display:block}.nsF.wide>div{margin-top:4px}.nsF.wide table{width:100%;font-size:13px}.nsF.wide td:last-child{white-space:nowrap}.nsHead button{width:42px;height:42px;border-radius:10px;font-size:17px;color:#374151;flex-shrink:0}.nsHead button:hover{background:#f3f4f6}.nsHead [data-back]{margin-left:-8px}
+.nsBody{overflow-y:auto;overscroll-behavior:contain;padding:16px}
+.nsAmt{font-size:32px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.nsWho{font-size:17px;font-weight:600;margin-top:4px}.nsWho.big{font-size:20px}.nsWho span{font-weight:500;color:#4b5563;font-size:15px;margin-left:4px}
+.nsGrid{margin-top:12px;border-top:1px solid #eef0f2}.nsF{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #eef0f2;font-size:14.5px}.nsF>span{flex:0 0 38%;color:#6b7280}.nsF>div{flex:1;min-width:0;white-space:pre-line;overflow-wrap:anywhere;font-weight:500}
+.nsPic img{width:100%;max-height:340px;object-fit:contain;background:#f3f4f6;border-radius:10px;margin-top:14px}.nsPdf{display:block;margin-top:14px;padding:12px;border:1px solid #d1d5db;border-radius:10px;color:#7a1e2e;font-weight:600}
+.nsAct{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.nsAct>*{flex:1 1 140px;display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;border:1px solid #d1d5db;border-radius:10px;font-size:14.5px;font-weight:600;color:#374151;background:#fff;padding:0 12px}.nsAct .main{background:#7a1e2e;border-color:#7a1e2e;color:#fff}
+.nsMsg{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:11px 12px;font-size:14px;line-height:1.5;margin-bottom:14px}.nsDel{background:#fef2f2;color:#991b1b;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.nsTot{font-size:14px;color:#4b5563;margin-bottom:6px}.nsRow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 2px;border-bottom:1px solid #eef0f2}.nsRow:hover{background:#f9fafb}.nsRow>span{flex:1;min-width:0}.nsRow b{display:block;font-size:15px;font-weight:600}.nsRow small{display:block;font-size:13px;color:#6b7280;line-height:1.4}.nsRow em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}.nsRow>i{color:#9ca3af;font-size:12px}
+.notifSpot{outline:3px solid #d97706;outline-offset:2px;background:#fffbeb!important;transition:outline-color .4s}
+#notifPanel button:focus-visible,#notifSheet button:focus-visible,#notifSheet a:focus-visible{outline:3px solid #2563eb;outline-offset:-2px}
+@media (max-width:640px){#notifPanel{inset:0;width:100%;height:100%;height:100dvh;border:0;border-radius:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+ #notifSheet{align-items:flex-end;padding:0}.nsBox{max-width:none;max-height:90vh;max-height:90dvh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
+</style>
 <script>
 const NOTIF_DEFAULTS = {
  times: { schoolEnd: '14:00', attTeacher: '13:30', attPrincipal: '10:00', staffAtt: '09:30', summary: '14:00', summary2: '20:00', docs: '10:00', expiry: '08:30', dues: '09:00', depositDue: '10:00' },
@@ -31670,11 +31705,11 @@ const NOTIF = {
    const newest = this.list.length ? this.list[0].created_at : null;
    if (!force && newest && Date.now() - (this._fullAt || 0) < 10 * 60000) {
     // only what arrived since the newest one on screen (usually nothing at all)
-    const { data, error } = await DB._supabase().from('notifications').select(cols).gt('created_at', newest).order('created_at', { ascending: false }).limit(60);
+    const { data, error } = await DB._supabase().from('notifications').select(cols).gt('created_at', newest).order('created_at', { ascending: false }).limit(120);
     if (error) throw error;
-    if (data && data.length) { const ids = new Set(data.map(n => n.id)); this.list = data.concat(this.list.filter(n => !ids.has(n.id))).slice(0, 60); }
+    if (data && data.length) { const ids = new Set(data.map(n => n.id)); this.list = data.concat(this.list.filter(n => !ids.has(n.id))).slice(0, 120); }
    } else {
-    const { data, error } = await DB._supabase().from('notifications').select(cols).order('created_at', { ascending: false }).limit(60);
+    const { data, error } = await DB._supabase().from('notifications').select(cols).order('created_at', { ascending: false }).limit(120);
     if (error) throw error;
     this.list = data || []; this._fullAt = Date.now();
    }
@@ -31687,26 +31722,26 @@ const NOTIF = {
   this.refresh(false);
   if (this.available() && DB._startupDone) {
    this.snapshot();
-   if (this._wanted) { const w = this._wanted; this._wanted = null; this.go(w.open); this.openPanel(); }
+   if (this._wanted) { const w = this._wanted; this._wanted = null; this.openFromPopup(w.open, w.id); }
   }
  },
  start(){
   try {
    const q = new URLSearchParams(location.search);
-   if (q.get('notifications')) { this._wanted = { open: q.get('open') || '' }; history.replaceState(null, '', location.pathname + location.hash); }
+   if (q.get('notifications')) { this._wanted = { open: q.get('open') || '', id: q.get('n') || '' }; history.replaceState(null, '', location.pathname + location.hash); }
   } catch (_) {}
   setInterval(() => this.tick(), 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { this._lastFetch = 0; this.tick(); } });
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
    if (e.data && e.data.type === 'mdbv-open-notifications') {
-    let open = ''; try { open = new URL(e.data.url, location.origin).searchParams.get('open') || ''; } catch (_) {}
-    if (this.available()) { this._lastFetch = 0; this.refresh(true); this.go(open); this.openPanel(); } else this._wanted = { open };
+    let open = '', id = ''; try { const u = new URL(e.data.url, location.origin).searchParams; open = u.get('open') || ''; id = u.get('n') || ''; } catch (_) {}
+    if (this.available()) this.openFromPopup(open, id); else this._wanted = { open, id };
    }
   });
   document.addEventListener('click', e => {
    if (!this.isOpen) return;
    const p = document.getElementById('notifPanel'), b = document.getElementById('notifBellBtn');
-   if (p && !p.contains(e.target) && b && !b.contains(e.target) && !e.target.closest('#notifSettingsModal')) this.close();
+   if (p && !p.contains(e.target) && b && !b.contains(e.target) && e.target.isConnected && !e.target.closest('#notifSettingsModal,#notifSheet,.modal')) this.close();
   });
   setTimeout(() => this.tick(), 2500);
  },
@@ -31731,33 +31766,56 @@ const NOTIF = {
   if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' h ago';
   return new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
  },
+ // alerts of the same kind that arrived together (e.g. 43 enquiries from one visit list) are shown as one line
+ groups(){
+  const out = [];
+  this.list.forEach(n => {
+   const g = out[out.length - 1], t = this._title(n.title);
+   if (g && n.kind === 'office' && g.kind === 'office' && g.t0 === t && /enquir/i.test(t) && Math.abs(Date.parse(g.last) - Date.parse(n.created_at)) < 15 * 60000) { g.items.push(n); g.last = n.created_at; }
+   else out.push({ key: n.id, kind: n.kind, t0: t, last: n.created_at, items: [n] });
+  });
+  return out.map(g => {
+   const n = g.items[0], k = g.items.length, names = g.items.map(x => this._plain(x.body).split('\n')[0].split(' · ')[0]).filter(Boolean);
+   return { ...g, created_at: n.created_at, unread: g.items.some(x => !x.read_at), link: n.link, title: k > 1 ? k + ' new admission enquiries' : g.t0,
+    body: k > 1 ? names.slice(0, 4).join(', ') + (k > 4 ? ` and ${k - 4} more` : '') : n.body };
+  });
+ },
+ _plain(t){ return String(t || '').replace(/\*\*/g, '').replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D)+\s*/gmu, '').trim(); },
+ _cat(k){ return ['finance', 'money', 'deposit', 'depositdue', 'summary', 'dues'].includes(k) ? 'money' : k === 'office' ? 'office' : ['attendance', 'staffatt', 'docs', 'reminder'].includes(k) ? 'people' : 'other'; },
+ _day(t){
+  const d = x => new Date(x).toLocaleDateString('en-CA'), a = d(t), now = Date.now();
+  return a === d(now) ? 'Today' : a === d(now - 864e5) ? 'Yesterday' : new Date(t).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+ },
  async render(){
-  let p = document.getElementById('notifPanel');
-  if (!p) { p = document.createElement('div'); p.id = 'notifPanel'; document.body.appendChild(p); }
-  p.style.cssText = 'position:fixed;top:58px;right:8px;width:min(400px,calc(100vw - 16px));max-height:min(78vh,640px);overflow:auto;background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.18);z-index:9999;font-family:Inter,system-ui,sans-serif';
   const push = await this.pushState();
-  const pushRow = push.unsupported ? `<div class="text-xs text-gray-600">${push.unsupported}</div>`
-   : push.on ? `<div class="flex items-center justify-between gap-2"><span class="text-xs text-emerald-700"><i class="fas fa-circle-check mr-1"></i>Pop-ups are on for this phone</span>
-      <span class="flex gap-1 flex-wrap justify-end"><button class="text-xs px-2 py-1 rounded border" onclick="NOTIF.test()">Send test</button><button class="text-xs px-2 py-1 rounded border" onclick="NOTIF.test(20)" title="Lock the phone after tapping; the test arrives in about 20 seconds"><i class="fas fa-lock mr-1"></i>Test locked</button><button class="text-xs px-2 py-1 rounded border text-gray-600" onclick="NOTIF.disablePush()">Turn off</button></span></div>`
-   : push.denied ? `<div class="text-xs text-amber-800">Pop-ups are blocked for this site. Allow notifications for mdbv-edu.in in your phone's settings, then come back here.</div>`
-   : `<button class="w-full text-sm font-semibold text-white rounded-lg py-2" style="background:#7a1e2e" onclick="NOTIF.enablePush()"><i class="fas fa-bell mr-1"></i>Turn on pop-ups on this phone</button>`;
-  const items = this.list.map(n => { const c = NOTIF_COLOR[n.kind] || '#555';
-   return `<div class="notifItem" data-id="${n.id}" style="margin:8px 10px;border-radius:12px;border:1px solid ${n.read_at ? '#eef0f3' : c + '40'};border-left:4px solid ${c};background:${n.read_at ? '#fff' : c + '0d'};padding:10px 12px;cursor:pointer;display:flex;gap:10px">
-    <div style="flex-shrink:0;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:${c};color:#fff"><i class="fas fa-${NOTIF_ICON[n.kind] || 'bell'}" style="font-size:14px"></i></div>
-    <div style="min-width:0;flex:1"><div style="display:flex;justify-content:space-between;gap:6px;align-items:baseline"><div style="font-weight:${n.read_at ? 600 : 800};font-size:14px;color:#111827;line-height:1.3">${this._fmt(this._title(n.title))}</div>
-      ${n.read_at ? '' : `<span style="flex-shrink:0;width:8px;height:8px;border-radius:50%;background:${c}"></span>`}</div>
-     ${n.body ? `<div style="font-size:12.8px;color:#374151;margin-top:4px;line-height:1.5">${this._fmtBody(n.body)}</div>` : ''}
-     <div style="font-size:11px;color:#9ca3af;margin-top:5px">${this._ago(n.created_at)}${n.link ? ' · <span style="color:' + c + ';font-weight:600">Open ›</span>' : ''}</div></div></div>`; }).join('');
-  p.innerHTML = `<div style="position:sticky;top:0;background:#fff;z-index:1;padding:12px 14px 10px;border-bottom:1px solid #eee">
-    <div class="flex items-center justify-between gap-2 mb-2"><div style="font-weight:700;font-size:15px">Notifications</div>
-     <div class="flex items-center gap-1">
-      ${this.unread ? `<button class="text-xs px-2 py-1 rounded hover:bg-gray-100" onclick="NOTIF.markAllRead()">Mark all read</button>` : ''}
-      ${this.canEdit() ? `<button class="text-xs px-2 py-1 rounded hover:bg-gray-100" title="Who gets pop-ups — check" onclick="NOTIF.openCheck()"><i class="fas fa-stethoscope"></i></button><button class="text-xs px-2 py-1 rounded hover:bg-gray-100" title="Notification settings" onclick="NOTIF.openSettings()"><i class="fas fa-gear"></i></button>` : ''}
-      <button class="text-sm px-2 py-1 rounded hover:bg-gray-100" onclick="NOTIF.close()">&times;</button></div></div>
-    ${pushRow}</div>
-   ${this._err ? `<div class="text-xs text-amber-800 p-3">${escapeHTML(this._err)}</div>` : ''}
-   ${items || (this._err ? '' : '<div class="text-sm text-gray-500 p-6 text-center">No notifications yet.</div>')}`;
-  p.querySelectorAll('.notifItem').forEach(el => el.addEventListener('click', () => this.clickItem(Number(el.dataset.id))));
+  if (!this.isOpen) return;
+  let p = document.getElementById('notifPanel');
+  const old = p && p.querySelector('.ntScroll'), top = old ? old.scrollTop : 0;
+  if (!p) { p = document.createElement('div'); p.id = 'notifPanel'; document.body.appendChild(p); }
+  const all = this.groups(), cats = [['all', 'All'], ['unread', 'Unread'], ['money', 'Fees and money'], ['office', 'Admissions and office'], ['people', 'Staff and classes'], ['other', 'Renewals and other']]
+   .map(([id, l]) => [id, l, id === 'all' ? all.length : id === 'unread' ? all.filter(g => g.unread).length : all.filter(g => this._cat(g.kind) === id).length]).filter(c => c[0] === 'all' || c[2]);
+  if (!cats.some(c => c[0] === this._f)) this._f = 'all';
+  const shown = all.filter(g => this._f === 'all' || (this._f === 'unread' ? g.unread : this._cat(g.kind) === this._f));
+  let day = '';
+  const rows = shown.map(g => { const c = NOTIF_COLOR[g.kind] || '#555', d = this._day(g.created_at), head = d !== day ? `<div class="ntDay">${(day = d)}</div>` : '';
+   return `${head}<button type="button" class="ntRow${g.unread ? ' new' : ''}" data-id="${g.key}"><span class="ntIco" style="background:${c}18;color:${c}"><i class="fas fa-${NOTIF_ICON[g.kind] || 'bell'}"></i></span>
+     <span class="ntMain"><span class="ntTitle">${this._fmt(g.title)}</span>${g.body ? `<span class="ntBody">${escapeHTML(this._plain(g.body))}</span>` : ''}<span class="ntTime">${new Date(g.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</span></span>
+     ${g.unread ? '<span class="ntDot" title="Not read yet"></span>' : ''}<i class="fas fa-chevron-right ntGo"></i></button>`; }).join('');
+  const phone = push.unsupported ? `<div>${push.unsupported}</div>` : push.on
+   ? `<div class="ntOk"><i class="fas fa-circle-check"></i> Pop-ups are on for this phone</div><div class="ntBtns"><button onclick="NOTIF.test()">Send a test</button><button onclick="NOTIF.test(20)">Test with phone locked</button><button onclick="NOTIF.disablePush()">Turn off</button></div>`
+   : push.denied ? `<div>Pop-ups are blocked for this site. Allow notifications for mdbv-edu.in in your phone's settings, then come back here.</div>` : '';
+  p.innerHTML = `<div class="ntHead"><div class="ntTop"><b>Notifications</b><span class="ntTools">
+     ${this.unread ? '<button onclick="NOTIF.markAllRead()">Mark all read</button>' : ''}
+     ${this.canEdit() || phone ? `<button data-opt aria-label="Options" title="Options" aria-expanded="${!!this._opt}"><i class="fas fa-gear"></i></button>` : ''}
+     <button onclick="NOTIF.close()" aria-label="Close" title="Close"><i class="fas fa-xmark"></i></button></span></div>
+    ${this._opt ? `<div class="ntOpt">${phone}${this.canEdit() ? '<div class="ntBtns"><button onclick="NOTIF.openSettings()">Who gets which alert</button><button onclick="NOTIF.openCheck()">Who has pop-ups on</button></div>' : ''}</div>` : ''}
+    ${!phone ? '<button class="ntOn" onclick="NOTIF.enablePush()"><i class="fas fa-bell"></i> Turn on pop-ups on this phone</button>' : ''}
+    ${all.length ? `<div class="ntChips">${cats.map(([id, l, n]) => `<button data-f="${id}" class="${this._f === id ? 'on' : ''}">${l}${id === 'all' ? '' : ' ' + n}</button>`).join('')}</div>` : ''}</div>
+   <div class="ntScroll">${this._err ? `<div class="ntErr">${escapeHTML(this._err)}</div>` : ''}${rows || (this._err ? '' : '<div class="ntNone">No notifications yet.</div>')}</div>`;
+  const sc = p.querySelector('.ntScroll'); if (sc) sc.scrollTop = top;
+  p.querySelectorAll('.ntRow').forEach(el => el.addEventListener('click', () => this.clickItem(Number(el.dataset.id))));
+  p.querySelectorAll('[data-f]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); this._f = el.dataset.f; if (sc) sc.scrollTop = 0; this.render(); }));
+  p.querySelector('[data-opt]')?.addEventListener('click', e => { e.stopPropagation(); this._opt = !this._opt; this.render(); });
  },
  async markRead(ids){
   ids = ids.filter(id => this.list.some(n => n.id === id && !n.read_at)); if (!ids.length) return;
@@ -31766,9 +31824,251 @@ const NOTIF = {
   try { await DB._supabase().from('notifications').update({ read_at: at }).in('id', ids); } catch (_) {}
  },
  async markAllRead(){ await this.markRead(this.list.map(n => n.id)); this.render(); },
- clickItem(id){ const n = this.list.find(x => x.id === id); if (!n) return; this.markRead([id]); if (n.link) { this.go(n.link); this.close(); } else this.render(); },
+ clickItem(id){
+  const g = this.groups().find(x => x.key === id || x.items.some(y => y.id === id)); if (!g) return;
+  this.markRead(g.items.map(n => n.id)).then(() => { if (this.isOpen) this.render(); });
+  return this.openAlert(g);
+ },
+ // a phone pop-up was tapped: open the alert it belongs to
+ async openFromPopup(link, id){
+  this._lastFetch = 0; await this.refresh(true);
+  const n = (id && this.list.find(x => String(x.id) === String(id))) || this.list.find(x => x.link === link && !x.read_at) || this.list.find(x => link && x.link === link);
+  if (n) await this.clickItem(n.id); else { this.go(link); this.openPanel(); }
+ },
+
+ // ---------- which entries an alert is about ----------
+ // links may carry the record numbers: ledger?r=1,2&p=3 · enquiries?id=4 · deposits?id=5 · corrections?id=6 · complaints?id=7
+ _base(l){ return String(l || '').split('?')[0]; },
+ _ids(l, k){ const v = new URLSearchParams(String(l || '').split('?')[1] || '').get(k); return v ? v.split(',').filter(Boolean) : []; },
+ _num(t){ return Number(String(t || '').replace(/[^\d.-]/g, '')) || 0; },
+ _made(x){ return Date.parse(x.createdAt || '') || (Number(x.id) > 1e12 ? Number(x.id) : 0); },
+ _old(d){ return !!(d.historical || d.mode === 'Register (2025-26)' || d.importedFrom === 'Salary register 2025-26'); },
+ _isPay(e){ return !(e._bankMove || e.category === 'Bank Deposit' || Array.isArray(e.depositFor)) && expenseFunding(e) !== OWNER_FUNDED; },
+ targets(g){
+  const out = [], n = g.items[0], t = Date.parse(n.created_at), body = this._plain(n.body), title = this._title(n.title), base = this._base(n.link), lines = body.split('\n').map(x => x.trim()).filter(Boolean);
+  const fees = () => getFeeTransactions(), exps = () => get('expenses') || [];
+  const near = (a, f) => a.slice().sort((x, y) => Math.abs(f(x) - t) - Math.abs(f(y) - t))[0];
+  const byId = (type, rows, ids) => ids.forEach(i => { const r = rows.find(x => String(x.id) === String(i)); if (r) out.push({ type, r }); });
+  if (n.kind === 'finance' || n.kind === 'money') {
+   const r = this._ids(n.link, 'r'), p = this._ids(n.link, 'p');
+   if (r.length || p.length) { if (r.length) byId('receipt', fees(), r); if (p.length) byId('payment', exps(), p); return out; }
+  }
+  if (n.kind === 'finance') {
+   const who = title.replace(/ added .*$/, '').trim(), lo = t - 13 * 60000, hi = t + 60000;
+   const pick = (rows, want, sum) => {
+    rows = rows.filter(x => { const m = this._made(x); return m >= lo && m <= hi && !this._old(x); });
+    if (rows.some(x => x.createdBy === who)) rows = rows.filter(x => x.createdBy === who);
+    rows.sort((a, b) => this._made(b) - this._made(a));
+    if (!want) return rows;
+    for (let i = 0; i + want <= rows.length; i++) { const s = rows.slice(i, i + want); if (Math.abs(s.reduce((a, x) => a + (Number(x.amount) || 0), 0) - sum) < 1) return s; }
+    return rows.slice(0, want);
+   };
+   const R = body.match(/Receipts: (\d+) · ₹([\d,]+)/), P = body.match(/Payments: (\d+) · ₹([\d,]+)/);
+   if (R) pick(fees().filter(x => x.feeHead !== 'Bank Withdrawal'), +R[1], this._num(R[2])).forEach(r => out.push({ type: 'receipt', r }));
+   if (P) pick(exps().filter(x => this._isPay(x)), +P[1], this._num(P[2])).forEach(r => out.push({ type: 'payment', r }));
+   if (/withdrawn from bank/i.test(body)) pick(fees().filter(x => x.feeHead === 'Bank Withdrawal')).forEach(r => out.push({ type: 'receipt', r }));
+   if (/deposited in bank/i.test(body)) pick(exps().filter(x => x._bankMove || x.category === 'Bank Deposit')).forEach(r => out.push({ type: 'payment', r }));
+   if (/owner's own money/i.test(body)) pick(exps().filter(x => expenseFunding(x) === OWNER_FUNDED)).forEach(r => out.push({ type: 'payment', r }));
+   return out;
+  }
+  if (n.kind === 'money') {
+   const ch = body.match(/amount ₹([\d,]+) → ₹([\d,]+)/), m = body.match(/(?:Receipt\s*([^\s·]*)\s*·\s*|Payment\s+)?₹([\d,]+)\s*·\s*([^\n]+)/); if (!m) return out;
+   const amts = [this._num(m[2])].concat(ch ? [this._num(ch[1]), this._num(ch[2])] : []), ok = x => amts.includes(Math.round(Number(x.amount) || 0)), sorted = a => a.sort((x, y) => Math.abs(this._made(x) - t) - Math.abs(this._made(y) - t))[0];
+   if (/^Receipt/.test(lines[0] || '')) {
+    const S = new Map(getStudents().map(s => [String(s.id), s])), name = m[3].replace(/ \([^)]*\)\s*$/, '').trim();
+    const r = (m[1] && fees().find(x => x.receiptNo === m[1])) || sorted(fees().filter(x => ok(x) && ((S.get(String(x.studentId)) || {}).name || x.payerName || '') === name && this._made(x) <= t + 60000));
+    if (r) out.push({ type: 'receipt', r });
+   } else {
+    const vend = m[3].split(' · ')[0].replace(/ \([^)]*\)$/, '').trim(), chq = (body.match(/cheque (\S+)/) || [])[1], c = exps().filter(x => ok(x) && (!chq || String(x.chequeNo) === chq) && this._made(x) <= t + 60000 && [x.vendor, x.category].filter(Boolean).some(v => m[3].startsWith(v) || v === vend));
+    const r = sorted(c); if (r) out.push({ type: 'payment', r });
+   }
+   return out;
+  }
+  if (n.kind === 'deposit') {
+   const ids = this._ids(n.link, 'id'); if (ids.length) { byId('payment', exps(), ids); return out; }
+   const amt = this._num((title.match(/₹([\d,]+)/) || [])[1]), c = exps().filter(x => Array.isArray(x.depositFor) && Math.round(Number(x.amount) || 0) === amt), r = near(c, x => this._made(x));
+   if (r) out.push({ type: 'payment', r }); return out;
+  }
+  if (n.kind === 'summary') {
+   const day = new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10), live = x => !x._deleted && !this._old(x) && String(x.date).slice(0, 10) === day;
+   fees().filter(x => live(x) && x.feeHead !== 'Bank Withdrawal').forEach(r => out.push({ type: 'receipt', r }));
+   exps().filter(x => live(x) && this._isPay(x)).forEach(r => out.push({ type: 'payment', r })); return out;
+  }
+  if (base === 'enquiries') {
+   const all = getEnquiries(), used = new Set();
+   g.items.forEach(k => {
+    const ids = this._ids(k.link, 'id'); if (ids.length) { byId('enquiry', all, ids); return; }
+    const [name, phone] = this._plain(k.body).split('\n')[0].split(' · '), at = Date.parse(k.created_at);
+    const r = all.filter(e => !used.has(e.id) && String(e.name || '-').trim() === String(name || '').trim() && (!phone || String(e.phone || '') === phone.trim()))
+     .sort((a, b) => Math.abs((Date.parse(a.date) || this._made(a)) - at) - Math.abs((Date.parse(b.date) || this._made(b)) - at))[0];
+    if (r) { used.add(r.id); out.push({ type: 'enquiry', r }); }
+   });
+   return out;
+  }
+  if (base === 'corrections') { const ids = this._ids(n.link, 'id'), all = getCorrectionRequests(); if (ids.length) byId('correction', all, ids); else { const by = title.replace(/^Correction request from /, ''), r = near(all.filter(x => x.requestedBy === by || !by), x => Date.parse(x.requestedAt) || 0); if (r) out.push({ type: 'correction', r }); } return out; }
+  if (base === 'complaints') { const ids = this._ids(n.link, 'id'), all = getComplaints(); if (ids.length) byId('complaint', all, ids); else { const k = body.replace(/…$/, '').slice(0, 55), r = near(all.filter(x => String(x.text || x.subject || x.message || '').replace(/\s+/g, ' ').trim().startsWith(k)), x => this._made(x)); if (r) out.push({ type: 'complaint', r }); } return out; }
+  if (n.kind === 'docs' && base === 'staff') { const T = getTeachers(); lines.forEach(l => { const i = l.indexOf(': '), r = i > 0 && (T.find(x => x.name === l.slice(0, i) && !x.archived) || T.find(x => x.name === l.slice(0, i))); if (r) out.push({ type: 'staff', r, sub: 'Missing: ' + l.slice(i + 2) }); }); return out; }
+  if (n.kind === 'expiry') {
+   lines.forEach(l => { const i = l.search(/: (?:due|OVERDUE)/); if (i < 0) return; const what = l.slice(0, i), sub = l.slice(i + 2), no = (what.split(' — ')[1] || '').trim();
+    const v = no && (get('vehicles') || []).find(x => String(x.vehicleNo) === no); if (v) { out.push({ type: 'vehicle', r: v, name: what, sub }); return; }
+    const c = getCompliance().find(x => x.name === what); if (c) out.push({ type: 'compliance', r: c, name: what, sub }); });
+   return out;
+  }
+  if (n.kind === 'attendance') {
+   const cls = l => { const m = l.match(/^(?:Class )?(.+?)(?: — .*| \(no class teacher set\))?$/); return m ? m[1].trim() : ''; }, known = new Set(getStudents().map(s => String(s.class)));
+   const one = title.match(/not marked — (.+)$/), list = one ? [one[1]] : lines;
+   list.forEach(l => { const k = cls(l); if (known.has(k)) out.push({ type: 'class', r: { id: k }, name: /^\d+$/.test(k) ? 'Class ' + k : k, sub: (l.split(' — ')[1] || 'Attendance not marked') }); });
+  }
+  return out;
+ },
+ _expected(g){
+  const b = this._plain(g.items[0].body), x = re => Number((b.match(re) || [])[1]) || 0, k = g.items[0].kind;
+  if (k === 'finance') return x(/Receipts: (\d+)/) + x(/Payments: (\d+)/) || 1;
+  return k === 'money' || k === 'deposit' ? 1 : this._base(g.link) === 'enquiries' ? g.items.reduce((s, x) => s + (this._ids(x.link, 'id').length || 1), 0) : ['corrections', 'complaints'].includes(this._base(g.link)) ? 1 : 0;
+ },
+ async openAlert(g){
+  const n = g.items[0], base = this._base(n.link);
+  if (n.kind === 'dues') { this.close(); const c = this._title(n.title).match(/^Fee dues — (?:Class )?(.+?): /); WORK.openFeeDues(c ? c[1] : undefined); return; }
+  let t = this.targets(g); const want = this._expected(g);
+  // the entry may not have reached this phone yet: fetch the newest data once, then look again
+  if (t.length < want && typeof DB !== 'undefined' && DB.mode === 'cloud' && DB.autoRefresh) {
+   this.sheet(g, null);
+   try { await DB.autoRefresh(true); } catch (_) {}
+   if (!document.getElementById('notifSheet')) return;
+   t = this.targets(g);
+  }
+  if (t.length === 1 && t[0].type === 'class') { this.openTarget(t[0]); return; }
+  if (t.length === 1 && t[0].type === 'compliance') { this.openTarget(t[0]); return; }
+  if (t.length || want || n.kind === 'summary') { this.sheet(g, t); return; }
+  this.closeSheet(); 
+  if (n.link) { if (base === 'staffattendance') _staffAttDate = new Date(Date.parse(n.created_at) + 5.5 * 3600e3).toISOString().slice(0, 10); this.close(); this.go(n.link); }
+  else this.sheet(g, []);
+ },
+
+ // ---------- the entry itself ----------
+ _inr(x){ return '₹' + Math.round(Number(x) || 0).toLocaleString('en-IN'); },
+ _when(x){ const m = this._made(x); return m ? new Date(m).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''; },
+ _role(){ try { return MNAV.role(); } catch (_) { return currentUser ? currentUser.role : ''; } },
+ _line(t){
+  const r = t.r, S = t.type === 'receipt' ? getStudents().find(s => String(s.id) === String(r.studentId)) : null, cl = c => c === undefined || c === '' || c === null ? '' : /^\d+$/.test(String(c)) ? 'Class ' + c : String(c);
+  if (t.type === 'receipt') return { a: S ? S.name : r.payerName || r.feeHead || 'Receipt', b: [S && cl(S.class), r.feeHead, r.mode, r._deleted && 'deleted'].filter(Boolean).join(' · '), amt: '+' + this._inr(r.amount), c: '#047857' };
+  if (t.type === 'payment') return { a: Array.isArray(r.depositFor) ? 'Cash deposited in bank' : r.vendor || r.category || 'Payment', b: [!Array.isArray(r.depositFor) && r.category, r.mode, r.chequeNo && 'cheque ' + r.chequeNo, r._deleted && 'deleted'].filter(Boolean).join(' · '), amt: this._inr(r.amount), c: '#b91c1c' };
+  if (t.type === 'enquiry') return { a: r.name || 'Enquiry', b: [cl(r.childClass), r.fatherName && 'father ' + r.fatherName, r.village].filter(Boolean).join(' · '), amt: '' };
+  if (t.type === 'correction') return { a: 'Correction request from ' + (r.requestedBy || ''), b: r.reason || '', amt: '' };
+  if (t.type === 'complaint') return { a: 'Complaint', b: String(r.text || r.subject || r.message || '').slice(0, 90), amt: '' };
+  return { a: t.name || r.name || r.vehicleNo || '', b: t.sub || '', amt: '' };
+ },
+ _detail(t){
+  const r = t.r, e = v => escapeHTML(String(v == null ? '' : v)), role = this._role(), F = [], A = [];
+  const f = (l, v, raw) => { if (v !== undefined && v !== null && String(v).trim() !== '') F.push(`<div class="nsF${raw ? ' wide' : ''}"><span>${l}</span><div>${raw ? v : e(v)}</div></div>`); };
+  const pic = (u, l) => !u ? '' : /\.pdf($|\?)/i.test(u) || /^data:application\/pdf/.test(u) ? `<a class="nsPdf" href="${e(u)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> ${l}</a>` : `<a class="nsPic" href="${e(u)}" target="_blank" rel="noopener"><img src="${e(u)}" alt="${l}"></a>`;
+  let head = '', photo = '', note = '';
+  const canLed = ['owner', 'accountant'].includes(role) && !r._deleted;
+  if (t.type === 'receipt') {
+   const s = getStudents().find(x => String(x.id) === String(r.studentId));
+   head = `<div class="nsAmt" style="color:#047857">${this._inr(r.amount)}</div><div class="nsWho">${e(s ? s.name : r.payerName || '')}${s && s.class ? ` <span>${/^\d+$/.test(String(s.class)) ? 'Class ' : ''}${e(s.class)}</span>` : ''}</div>`;
+   f("Father's name", s && s.fatherName); f('Paid for', (r.heads || []).length > 1 ? r.heads.map(h => `${h.head}: ${this._inr(h.amount)}`).join('\n') : r.feeHead); f('Paid by', r.mode); f('Receipt date', fmtDate(r.date)); f('Receipt no.', [r.receiptNo, r.bookReceiptNo && 'book ' + r.bookReceiptNo].filter(Boolean).join(' · '));
+   f('Cheque no.', r.chequeNo); f('UTR / reference', r.txnRef); f('Session', r.academicYear); f('Note', r.notes || r.note); f('Entered by', [r.createdBy, this._when(r)].filter(Boolean).join(', '));
+   if (s && !s.archived) f('Fee still due', this._inr(Math.max(0, Number(s.feeBalance) || 0)));
+   photo = pic(r.receiptImageUrl, 'Receipt photo') + pic(r.slipPhoto, 'Slip photo');
+   if (!r._deleted) A.push(['print', 'Print receipt', 'print']);
+   if (canLed) A.push(['ledger', 'Show in ledger', 'book']);
+   if (role === 'owner' && currentUser.role === 'owner' && !r._deleted) A.push(['edit', 'Edit', 'pen']);
+  } else if (t.type === 'payment') {
+   const dep = Array.isArray(r.depositFor);
+   head = `<div class="nsAmt" style="color:${dep ? '#1d4ed8' : '#b91c1c'}">${this._inr(r.amount)}</div><div class="nsWho">${e(dep ? 'Cash deposited in bank' : r.vendor || r.category || '')}</div>`;
+   if (dep) { f('Cash of', r.depositFor.map(d => fmtDate(d)).join(', ')); f('Fee cash in the portal', this._inr(r.feeCash)); if (r.other) f('Other cash added', `${this._inr(r.other)} ${r.otherNote || ''}`); if (r.short) f('Kept back or spent', `${this._inr(r.short)} ${r.shortNote || ''}`); }
+   else { f('Category', r.category); f('For', r.description); if (typeof _vehSplitHTML === 'function' && Array.isArray(r.vehicleSplit)) f('Vehicles', _vehSplitHTML(r, true), true); }
+   f('Paid by', r.mode); f('Cheque no.', r.chequeNo); f('UTR / reference', r.txnRef); f('Date', fmtDate(r.date)); if (!dep) f('Paid from', expenseFunding(r)); f('Note', r.notes); f(dep ? 'Deposited by' : 'Entered by', [(dep && r.by) || r.createdBy, this._when(r)].filter(Boolean).join(', '));
+   photo = pic(r.slip, 'Deposit slip') + pic(r.billData || r.receiptImageUrl, 'Bill photo');
+   if (dep) A.push(['deposits', 'All deposits', 'building-columns']);
+   if (canLed) A.push(['ledger', 'Show in ledger', 'book']);
+   if (currentUser.role === 'owner' && !r._deleted) A.push(['edit', 'Edit', 'pen']);
+  } else if (t.type === 'enquiry') {
+   const st = (typeof ENQUIRY_STAGES !== 'undefined' && ENQUIRY_STAGES.find(x => x.id === (r.stage || 'new'))) || {}, d = String(r.phone || '').replace(/\D/g, '').slice(-10);
+   head = `<div class="nsWho big">${e(r.name)}</div>`;
+   f('Class wanted', _enqClassLabel(r.childClass)); f("Father's name", r.fatherName); f('Phone', r.phone); f('Village', r.village); f('School now', r.prevSchool); f('Brought by', (r.team || []).join(', ')); f('Stage', st.label || r.stage); f('Follow-up note', r.followup); f('Subject', r.subject); f('Message', r.message); f('Date', fmtDate(r.visitDate || String(r.date || '').slice(0, 10)));
+   if (d.length === 10) A.push(['call', 'Call', 'phone', 'tel:' + d]);
+   if (['owner', 'principal', 'admin'].includes(role)) A.push(['enquiry', 'Update this enquiry', 'pen']);
+  } else if (t.type === 'correction') {
+   const x = r.txnSnapshot || {};
+   head = `<div class="nsWho big">${e(r.requestedBy)} asked for a correction</div>`;
+   f('Entry', r.txnKind === 'receipt' ? [x.receiptNo, (getStudents().find(s => String(s.id) === String(x.studentId)) || {}).name || x.payerName, this._inr(x.amount), fmtDate(x.date)].filter(Boolean).join(' · ') : [x.vendor || x.category, this._inr(x.amount), fmtDate(x.date)].filter(Boolean).join(' · '));
+   f('Reason', r.reason); f('Suggested fix', r.proposed); f('Status', r.status); f('Your note', r.reviewNotes);
+   const rows = r.txnKind === 'receipt' ? getFeeTransactions() : get('expenses'), tx = rows.find(y => String(y.id) === String(r.txnId)); if (tx) A.push(['txn', 'Open the entry', 'receipt']);
+   if (r.status === 'pending' && ['owner', 'admin'].includes(role)) A.push(['requests', 'Approve or reject', 'check']);
+  } else if (t.type === 'complaint') { head = '<div class="nsWho big">Complaint</div>'; f('Complaint', r.text || r.subject || r.message || r.complaint); f('From', r.name || r.parentName || r.by); f('Date', r.date && fmtDate(r.date)); f('Status', r.status); }
+  else if (t.type === 'vehicle') { head = `<div class="nsWho big">${e(r.vehicleNo)}</div>`; f('Renewal', `${t.name}: ${t.sub}`); f('Driver', r.driver); f('Route', r.route); VEH_PAPERS.forEach(([k, l]) => f(l + ' valid until', r[k] && fmtDate(r[k]))); }
+  if (r._deleted) note = `<div class="nsDel"><i class="fas fa-trash"></i> This entry was deleted${r._deletedBy ? ' by ' + e(r._deletedBy) : ''}${r._deletedAt ? ' on ' + e(new Date(r._deletedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}.</div>`;
+  return `${note}${head}<div class="nsGrid">${F.join('')}</div>${photo}${A.length ? `<div class="nsAct">${A.map(([k, l, i, href], n) => href ? `<a href="${href}"><i class="fas fa-${i}"></i> ${l}</a>` : `<button data-act="${k}" class="${n ? '' : 'main'}"><i class="fas fa-${i}"></i> ${l}</button>`).join('')}</div>` : ''}`;
+ },
+ sheet(g, t, one){
+  let m = document.getElementById('notifSheet');
+  if (!m) { m = document.createElement('div'); m.id = 'notifSheet'; m.addEventListener('click', e => { if (e.target === m) this.closeSheet(); }); document.body.appendChild(m); }
+  const n = g.items[0], multi = t && t.length > 1, cur = t && (one != null ? t[one] : t.length === 1 ? t[0] : null), want = this._expected(g);
+  m._back = one != null && multi ? () => this.sheet(g, t) : null;
+  const changed = n.kind === 'money' ? `<div class="nsMsg"><b>${escapeHTML(g.title)}</b>${(this._plain(n.body).match(/Changed: .+/) || [''])[0] ? `<div>${escapeHTML(this._plain(n.body).match(/Changed: .+/)[0])}</div>` : ''}</div>` : '';
+  let inner;
+  if (!t) inner = '<div class="ntNone"><i class="fas fa-spinner fa-spin"></i> Getting the entry…</div>';
+  else if (cur) inner = changed + this._detail(cur);
+  else if (multi) {
+   const sum = k => t.filter(x => x.type === k && !x.r._deleted).reduce((a, x) => a + (Number(x.r.amount) || 0), 0), cnt = k => t.filter(x => x.type === k).length;
+   const tot = [cnt('receipt') && `${cnt('receipt')} receipt${cnt('receipt') > 1 ? 's' : ''}, ${this._inr(sum('receipt'))}`, cnt('payment') && `${cnt('payment')} payment${cnt('payment') > 1 ? 's' : ''}, ${this._inr(sum('payment'))}`].filter(Boolean).join(' and ');
+   inner = `${n.kind === 'summary' ? `<div class="nsMsg">${this._fmtBody(n.body)}</div>` : ''}${tot ? `<div class="nsTot">${tot}</div>` : ''}<div class="nsList">${t.slice(0, 200).map((x, i) => { const l = this._line(x); return `<button type="button" data-i="${i}" class="nsRow"><span><b>${escapeHTML(l.a)}</b>${l.b ? `<small>${escapeHTML(l.b)}</small>` : ''}</span>${l.amt ? `<em style="color:${l.c}">${l.amt}</em>` : ''}<i class="fas fa-chevron-right"></i></button>`; }).join('')}</div>
+    ${['owner', 'accountant'].includes(this._role()) && t.some(x => ['receipt', 'payment'].includes(x.type) && !x.r._deleted) ? '<div class="nsAct"><button data-act="ledgerAll"><i class="fas fa-book"></i> Show these in the ledger</button></div>' : ''}`;
+  } else inner = `<div class="nsMsg">${n.body ? this._fmtBody(n.body) : escapeHTML(g.title)}</div>${want ? '<div class="nsDel">This entry is no longer in the portal. It may have been removed permanently.</div>' : ''}`;
+  m.innerHTML = `<div class="nsBox" role="dialog" aria-modal="true" aria-label="${escapeHTML(g.title)}"><div class="nsHead">${m._back ? '<button data-back aria-label="Back to the list"><i class="fas fa-arrow-left"></i></button>' : ''}<div><b>${escapeHTML(cur ? { receipt: cur.r.feeHead === 'Bank Withdrawal' ? 'Bank withdrawal' : 'Fee receipt', payment: Array.isArray(cur.r.depositFor) ? 'Bank deposit' : 'Payment', enquiry: 'Admission enquiry', correction: 'Correction request', complaint: 'Complaint', vehicle: 'Vehicle papers' }[cur.type] || g.title : g.title)}</b><small>${this._ago(n.created_at)}</small></div><button data-x aria-label="Close"><i class="fas fa-xmark"></i></button></div><div class="nsBody">${inner}</div></div>`;
+  m.querySelector('[data-x]').onclick = () => this.closeSheet();
+  const b = m.querySelector('[data-back]'); if (b) b.onclick = () => m._back();
+  m.querySelectorAll('[data-i]').forEach(el => el.onclick = () => { const i = +el.dataset.i; if (['staff', 'class', 'compliance'].includes(t[i].type)) this.openTarget(t[i]); else this.sheet(g, t, i); });
+  m.querySelectorAll('[data-act]').forEach(el => el.onclick = () => this.act(el.dataset.act, cur, t, g));
+  m.querySelector('.nsBox').scrollTop = 0;
+ },
+ closeSheet(step){ const m = document.getElementById('notifSheet'); if (!m) return false; if (step && m._back) { m._back(); return true; } m.remove(); return true; },
+ act(k, cur, t, g){
+  const r = cur && cur.r, kind = cur && cur.type === 'receipt' ? 'receipt' : 'expense';
+  if (k === 'print') { _printReceipt(r.id); return; }
+  if (k === 'txn') { const rec = r.txnKind === 'receipt', x = (rec ? getFeeTransactions() : get('expenses')).find(y => String(y.id) === String(r.txnId)); this.sheet(g, [{ type: rec ? 'receipt' : 'payment', r: x }]); document.getElementById('notifSheet')._back = () => this.sheet(g, t); return; }
+  this.closeSheet(); this.close();
+  if (k === 'edit') _openTxnEditModal(r.id, kind);
+  else if (k === 'deposits') CASH.openList();
+  else if (k === 'ledger') this.showInLedger([cur]);
+  else if (k === 'ledgerAll') this.showInLedger(t.filter(x => ['receipt', 'payment'].includes(x.type) && !x.r._deleted));
+  else if (k === 'enquiry') this.openEnquiry(r.id);
+  else if (k === 'requests') MNAV.nav(() => { activeAdminAccountsSubtab = 'requests'; if (this._role() === 'owner') { ownerSection = null; ownerView = 'accounts'; } else activeAdminTab = 'accounts'; });
+ },
+ // the ledger, showing only these entries until "Show the full ledger" is pressed or a filter is changed
+ ledOnly: null,
+ _onLedger(){ const r = this._role(); return r === 'owner' ? ownerView === 'ledger' : r === 'accountant' && activeAccountantTab === 'ledger'; },
+ showInLedger(t){
+  this.ledOnly = new Set(t.map(x => (x.type === 'receipt' ? 'receipt:' : 'expense:') + x.r.id));
+  MNAV.nav(() => { if (this._role() === 'owner') { ownerSection = null; ownerView = 'ledger'; } else activeAccountantTab = 'ledger'; });
+  setTimeout(() => this.spot(document.getElementById('ledTable')), 60);
+ },
+ openEnquiry(id){
+  _enqFilter = { src: '', village: '', teacher: '', stage: '', q: '' };
+  const r = this._role();
+  MNAV.nav(() => { if (r === 'owner') { ownerSection = null; ownerView = 'enquiries'; } else if (r === 'principal') { principalSection = null; activePrincipalTab = 'enquiries'; } else activeAdminTab = 'enquiries'; });
+  setTimeout(() => { const b = document.querySelector(`.enqEditBtn[data-id="${id}"]`); if (!b) return; this.spot(b.closest('tr')); b.click(); }, 60);
+ },
+ openTarget(t){
+  this.closeSheet(); this.close(); const r = this._role();
+  if (t.type === 'staff') { openStaffProfile(t.r.id); return; }
+  if (t.type === 'compliance') {
+   MNAV.nav(() => { if (r === 'owner') { ownerSection = null; ownerView = 'compliance'; } else if (r === 'principal') { principalSection = null; activePrincipalTab = 'compliance'; } else activeAdminTab = 'compliance'; });
+   setTimeout(() => this.spot(document.querySelector(`.compliance-card[data-cid="${t.r.id}"]`)), 60); return;
+  }
+  if (t.type === 'class') {
+   if (r === 'teacher') { MNAV.nav(() => { teacherClassFilter = t.r.id; attendanceMode = 'mark'; activeTeacherTab = 'attendance'; }); return; }
+   _stuRegClass = t.r.id; _stuRegMonth = _monthKey(); _adminShowStuRegister = true;
+   MNAV.nav(() => { if (r === 'owner') { ownerSection = null; ownerView = 'studentattendance'; } else if (r === 'principal') { principalSection = null; activePrincipalTab = 'studentattendance'; } else activeAdminTab = 'attendance'; });
+   setTimeout(() => { const s = document.getElementById('stuRegClass'); this.spot(s && (s.closest('.border-t') || s)); }, 80);
+  }
+ },
+ spot(el){ if (!el) return; const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; el.scrollIntoView({ block: el.offsetHeight > innerHeight * .7 ? 'start' : 'center', behavior: still ? 'auto' : 'smooth' }); el.classList.add('notifSpot'); setTimeout(() => el.classList.remove('notifSpot'), 3500); },
  // open the screen a notification is about
  go(link){
+  link = this._base(link);
   if (!link || !currentUser) return;
   if (link === 'dues' || link === 'classdues') { WORK.openFeeDues(); return; }
   if (link === 'deposits') { CASH.openList(); return; }
@@ -31780,7 +32080,7 @@ const NOTIF = {
    } else if (r === 'principal') {
     const m = { studentattendance: 'studentattendance', attendance: 'studentattendance', staffattendance: 'staffattendance', compliance: 'compliance', staff: 'teachers', dues: 'feedashboard', enquiries: 'enquiries', ledger: 'feedashboard', bank: 'feedashboard', profile: 'teachers' };
     activePrincipalTab = m[link] || 'dashboard';
-   } else if (r === 'accountant') {
+   } else if (r === 'accountant' || (r === 'accountant_teacher' && this._role() === 'accountant')) {
     const m = { ledger: 'ledger', bank: 'ledger', dues: 'feedashboard', corrections: 'ledger' };
     activeAccountantTab = m[link] || activeAccountantTab;
    } else if (/teacher/.test(r) && link === 'profile') { WORK.openMyRecord(); return;
@@ -32746,6 +33046,7 @@ const MNAV = {
   const on = d.querySelector('button.on'); if (on && on.scrollIntoView) { const box = d.firstElementChild; if (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = on.offsetLeft - 40; }
  },
  update(){
+  try { if (typeof NOTIF !== 'undefined' && NOTIF.ledOnly && !NOTIF._onLedger()) NOTIF.ledOnly = null; } catch (_) {}
   try { this.desk(); } catch (e) { console.warn('dnav', e); }
   const show = this.inPortal() && !!this.bar();
   document.body.classList.toggle('has-bnav', show);
@@ -32824,6 +33125,7 @@ const MNAV = {
  },
  // close whatever window is open on top (menus, pop-up windows, the alerts list, chat)
  closeTop(){
+  if (typeof NOTIF !== 'undefined' && NOTIF.closeSheet && NOTIF.closeSheet(true)) return true;
   const more = document.getElementById('mnavMore'); if (more) { more.remove(); return true; }
   if (typeof NOTIF !== 'undefined' && NOTIF.isOpen) { NOTIF.close(); return true; }
   const W = innerWidth, H = innerHeight;
